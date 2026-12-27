@@ -40,11 +40,25 @@
   .wbadge-empty{background:#1e293b;color:#64748b}
   .footer{text-align:center;font-size:11px;color:#64748b;padding:4px 0 8px 0}
 </style>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 </head>
 <body>
 <div class="app-container" id="appRoot">
 
   <div class="demo-banner">
+  <div style="text-align:center;margin:2px 0 4px 0">
+    <esp-web-install-button manifest="./manifest.json">
+      <button slot="activate" class="cyan" style="width:100%;padding:10px;font-size:13px">
+        &#x26A1; Flash MagLoopControl v1.1.4 to CYD (USB)
+      </button>
+      <span slot="unsupported" style="font-size:11px;color:#94a3b8">
+        Use Chrome or Edge on desktop to flash directly over USB.
+      </span>
+      <span slot="not-allowed" style="font-size:11px;color:#f87171">
+        USB flashing requires HTTPS (GitHub Pages).
+      </span>
+    </esp-web-install-button>
+  </div>
     <b>INTERACTIVE SIMULATOR (NO HARDWARE REQUIRED)</b><br>
     Running a simulated ESP32-2432S028 (CYD) + DM422C + NanoVNA V2.2 in your browser.
   </div>
