@@ -5,6 +5,7 @@ Automated magnetic loop antenna capacitor controller built for an **ESP32-2432S0
 **Copyright (c) 2026 G2DJM**  
 Current Firmware: **`v1.1.4`**
 
+**Live Interactive Demo:** [Try the MagLoopControl Web Console](https://g2djm-neil.github.io/MagLoopControl/)
 ---
 
 ## Features
