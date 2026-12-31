@@ -3,7 +3,7 @@
 Automated magnetic loop antenna capacitor controller built for an **ESP32-2432S028 (2-USB "CYD" ST7789 + XPT2046)**, **74HCT32** level-shifter/buffer, and **Leadshine DM422C** stepper driver, with integrated **NanoVNA V2.2** Web Serial auto-tuning and a responsive web console.
 
 **Copyright (c) 2026 G2DJM**  
-Current Firmware: **`v1.1.4`**
+Current Firmware: **`v1.2.0`**
 
 **Live Interactive Demo:** [Try the MagLoopControl Web Console](https://g2djm-neil.github.io/MagLoopControl/)
 ---
@@ -11,7 +11,7 @@ Current Firmware: **`v1.1.4`**
 ## Features
 - **Local Touchscreen UI (240x320 Portrait):**
   - 2-page interface: **TUNE / BANDS** (8 editable presets, hold-to-jog, micro-nudge, confirm-to-save overlay) and **MOTOR / CAL** (continuous run, angle move, jog speed, shaft release, protected **Zero Home**).
-  - Boot splash displaying firmware version (`v1.1.4`) and `(c) 2026 G2DJM`.
+  - Boot splash displaying firmware version (`v1.2.0`) and `(c) 2026 G2DJM`.
 - **Responsive Web Console (`http://motorcontrol.local`):**
   - Toggleable **440px / WIDE** layout.
   - **Jog & Micro-Nudge** with editable step pairs (defaults: **`50`** and **`200`** steps; long-press or right-click to edit both `-` and `+` together).

@@ -13,7 +13,7 @@
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 
-#define FW_VERSION "v1.1.4"
+#define FW_VERSION "v1.2.0"
 #define FW_AUTHOR  "G2DJM"
 
 // Defined at top of file so Arduino's auto-prototype generator sees Rect immediately
@@ -141,6 +141,7 @@ bool limitsEnabled = false;
 long minStepLimit  = -5000;
 long maxStepLimit  = 5000;
 bool invertFreqDir = true; // true: -steps = Freq+ (your setup), false: +steps = Freq+
+long atPosTol      = 10;   // v1.2.0: AT POS highlight tolerance in steps
 
 // Editable micro-nudge values (defaults: 50 and 200 steps)
 long nudgeValA     = 50;
@@ -155,11 +156,21 @@ bool   isAPMode = false;
 const int NUM_BANDS = 8;
 const char* DEFAULT_NAMES[NUM_BANDS] = { "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m" };
 const float DEFAULT_FREQS[NUM_BANDS] = { 7.074f, 10.136f, 14.074f, 18.100f, 21.074f, 24.915f, 28.074f, 50.313f };
+const float DEFAULT_EDGE_LO[NUM_BANDS] = { 7.000f, 10.100f, 14.000f, 18.068f, 21.000f, 24.890f, 28.000f, 50.000f };
+const float DEFAULT_EDGE_HI[NUM_BANDS] = { 7.200f, 10.150f, 14.350f, 18.168f, 21.450f, 24.990f, 29.700f, 52.000f };
 
 String presetNames[NUM_BANDS];
 bool   presetValid[NUM_BANDS]   = { false };
 long   presetSteps[NUM_BANDS]   = { 0 };
 float  presetFreqMHz[NUM_BANDS] = { 7.074f, 10.136f, 14.074f, 18.100f, 21.074f, 24.915f, 28.074f, 50.313f };
+
+// v1.2.0: 2-Point Band Tuning Edge Calibration (persisted in Preferences)
+float  edgeLoFreq[NUM_BANDS];
+long   edgeLoStep[NUM_BANDS] = { 0 };
+bool   edgeLoValid[NUM_BANDS] = { false };
+float  edgeHiFreq[NUM_BANDS];
+long   edgeHiStep[NUM_BANDS] = { 0 };
+bool   edgeHiValid[NUM_BANDS] = { false };
 
 // CYD 2-page & confirmation overlay state
 int  currentPage    = 0;     // 0 = TUNE/BANDS, 1 = MOTOR/CAL
@@ -525,20 +536,24 @@ void drawButton(const Rect &r, const char* label, uint16_t bg, uint16_t fg = TFT
   tft.drawString(label, r.x + r.w / 2, r.y + r.h / 2, font);
 }
 
-void drawBandTile(int idx) {
+void drawBandTile(int idx, long curStepCopy) {
   const Rect &r = BTN_BAND[idx];
-  uint16_t bg = setPickMode ? 0xB400 : (presetValid[idx] ? 0x1C9F : 0x2124);
+  bool isAtPos = presetValid[idx] && (abs(curStepCopy - presetSteps[idx]) <= atPosTol);
+  uint16_t bg = setPickMode ? 0xB400 : (isAtPos ? 0x04A0 : (presetValid[idx] ? 0x1C9F : 0x2124));
+  uint16_t border = setPickMode ? 0xFFE0 : (isAtPos ? 0x4DE8 : 0x528A);
+
   tft.fillRoundRect(r.x, r.y, r.w, r.h, 5, bg);
-  tft.drawRoundRect(r.x, r.y, r.w, r.h, 5, setPickMode ? 0xFFE0 : 0x528A);
+  tft.drawRoundRect(r.x, r.y, r.w, r.h, 5, border);
 
   tft.setTextDatum(TC_DATUM);
   tft.setTextColor(TFT_WHITE, bg);
-  tft.drawString(presetNames[idx].c_str(), r.x + r.w / 2, r.y + 4, 2);
+  String title = isAtPos ? (presetNames[idx] + " *") : presetNames[idx];
+  tft.drawString(title.c_str(), r.x + r.w / 2, r.y + 4, 2);
 
   tft.setTextDatum(BC_DATUM);
   if (presetValid[idx]) {
-    tft.setTextColor(setPickMode ? TFT_WHITE : 0xFFE0, bg);
-    tft.drawString((String(presetFreqMHz[idx], 3) + " MHz").c_str(), r.x + r.w / 2, r.y + r.h - 2, 1);
+    tft.setTextColor(setPickMode ? TFT_WHITE : (isAtPos ? 0xD7FD : 0xFFE0), bg);
+    tft.drawString((String(presetFreqMHz[idx], 3) + (isAtPos ? " AT" : " MHz")).c_str(), r.x + r.w / 2, r.y + r.h - 2, 1);
   } else {
     tft.setTextColor(0x9CD3, bg);
     tft.drawString(setPickMode ? "Save here" : "-- not set", r.x + r.w / 2, r.y + r.h - 2, 1);
@@ -586,16 +601,16 @@ void drawUI() {
     }
 
     for (int i = 0; i < NUM_BANDS; i++) {
-      drawBandTile(i);
+      drawBandTile(i, curStepCopy);
     }
 
     drawButton(BTN_P1_JOG_FWD, (String(lblFwd) + " (HOLD)").c_str(), (currentMode == MODE_JOG && stepDirSign > 0) ? 0x04BF : 0x2124, TFT_WHITE, 1);
     drawButton(BTN_P1_JOG_BWD, (String(lblBwd) + " (HOLD)").c_str(), (currentMode == MODE_JOG && stepDirSign < 0) ? 0x04BF : 0x2124, TFT_WHITE, 1);
 
-    drawButton(BTN_NUDGE_M5, ("-" + String(nudgeValB)).c_str(), 0x2965, TFT_WHITE, 2);
-    drawButton(BTN_NUDGE_M1, ("-" + String(nudgeValA)).c_str(), 0x2965, TFT_WHITE, 2);
-    drawButton(BTN_NUDGE_P1, ("+" + String(nudgeValA)).c_str(), 0x2965, TFT_WHITE, 2);
-    drawButton(BTN_NUDGE_P5, ("+" + String(nudgeValB)).c_str(), 0x2965, TFT_WHITE, 2);
+    drawButton(BTN_NUDGE_M5, ("-" + String(nudgeValB) + "st").c_str(), 0x2965, TFT_WHITE, 1);
+    drawButton(BTN_NUDGE_M1, ("-" + String(nudgeValA) + "st").c_str(), 0x2965, TFT_WHITE, 1);
+    drawButton(BTN_NUDGE_P1, ("+" + String(nudgeValA) + "st").c_str(), 0x2965, TFT_WHITE, 1);
+    drawButton(BTN_NUDGE_P5, ("+" + String(nudgeValB) + "st").c_str(), 0x2965, TFT_WHITE, 1);
 
     if (setPickMode) {
       drawButton(BTN_SET_BAND, "CANCEL SET", 0x9800, TFT_WHITE, 2);
@@ -792,14 +807,14 @@ void handleTouch() {
 }
 
 // =========================================================================
-// 6. WEB PENDANT INTERFACE - Copyright (c) 2026 G2DJM
+// 6. WEB PENDANT INTERFACE - Copyright (c) 2026 G2DJM (v1.2.0)
 // =========================================================================
 const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
 <html>
 <head>
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>MagLoop Console</title>
+<title>MagLoop Console v1.2.0</title>
 <style>
   body{font-family:sans-serif;background:#0b0f17;color:#f1f5f9;margin:0;padding:12px;display:flex;justify-content:center}
   .app-container{width:100%;max-width:440px;display:flex;flex-direction:column;gap:10px;transition:max-width 0.2s ease}
@@ -808,8 +823,12 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   .h-title{font-size:15px;font-weight:bold;letter-spacing:1px;color:#38bdf8;text-transform:uppercase;margin:0 0 6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
   .h-status{font-size:12px;color:#94a3b8;display:flex;justify-content:space-between}
   .w-btn{flex:0 0 auto;padding:4px 9px;font-size:11px;border-radius:6px;background:#242d3d;color:#cbd5e1;border:1px solid #334155;cursor:pointer}
+  .tab-bar{display:flex;gap:8px}
+  .tab-btn{flex:1;padding:10px;font-size:13px;font-weight:bold;border-radius:10px;background:#161b26;color:#94a3b8;border:1px solid #242d3d;cursor:pointer;text-transform:uppercase;letter-spacing:0.6px}
+  .tab-btn.active{background:#0284c7;color:#fff;border-color:#38bdf8}
   .card{background:#161b26;border-radius:12px;padding:12px;box-shadow:0 4px 10px rgba(0,0,0,.4);border:1px solid #242d3d}
   h2{margin:0 0 10px 0;font-size:13px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;font-weight:bold;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .nh-title{font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.6px;font-weight:bold;margin:8px 0 6px 0;text-align:left}
   .row{display:flex;gap:8px;justify-content:center;align-items:center;margin-bottom:8px}
   button{flex:1;padding:11px;font-size:14px;font-weight:bold;border:none;border-radius:8px;color:#fff;background:#242d3d;cursor:pointer;user-select:none;transition:opacity 0.15s}
   button:disabled{background:#1e293b;color:#64748b;cursor:not-allowed}
@@ -819,10 +838,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   input[type=number],input[type=text],input[type=password],textarea,select{width:100%;box-sizing:border-box;padding:8px;font-size:14px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;margin-bottom:6px}
   .bgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .app-container.wide .bgrid{grid-template-columns:repeat(4,1fr)}
-  .bcell{background:#0f172a;padding:8px 10px;border-radius:8px;border:1px solid #242d3d}
+  .bcell{background:#0f172a;padding:8px 10px;border-radius:8px;border:1px solid #242d3d;transition:border-color 0.2s, box-shadow 0.2s}
+  .bcell.at-pos{border-color:#22c55e;box-shadow:0 0 10px rgba(34,197,94,0.32);background:#0d1f16}
   .bhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;gap:4px}
   .bfreq{color:#fbbf24;font-weight:bold;font-size:12px}
+  .at-badge{background:#16a34a;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px;font-weight:bold;letter-spacing:0.4px}
   .bcell small{display:block;color:#94a3b8;margin-bottom:6px;font-size:11px}
+  .bt-box{background:#0f172a;border:1px solid #242d3d;border-radius:8px;padding:10px;margin-bottom:8px}
   label{font-size:11px;color:#cbd5e1;display:block;text-align:left;margin-top:4px}
   details{border-top:1px solid #242d3d;padding-top:8px;margin-top:4px}
   details:first-child{border-top:none;padding-top:0;margin-top:0}
@@ -841,7 +863,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   <!-- Header Section -->
   <div class="header">
     <div class="h-title">
-      <span>MagLoop Console <small id="fwHead" style="font-size:10px;color:#64748b;font-weight:normal"></small></span>
+      <span>MagLoop Console <small id="fwHead" style="font-size:10px;color:#64748b;font-weight:normal">v1.2.0</small></span>
       <span style="display:flex;align-items:center;gap:8px">
         <span id="st-pos" style="color:#f1f5f9">Pos: -- st</span>
         <button class="w-btn" id="widthBtn" onclick="toggleWidth()">WIDE</button>
@@ -854,190 +876,254 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     </div>
   </div>
 
-  <!-- 1. Jog (Hold) & Micro-Nudge Section -->
-  <div class="card">
-    <h2>Jog (Hold) &amp; Micro-Nudge</h2>
-    <div class="row">
-      <button id="jfwd" class="blue" onpointerdown="cmd('/jog?d=1')" onpointerup="cmd('/stop')" onpointerleave="cmd('/stop')">Freq-</button>
-      <button id="jbwd" class="blue" onpointerdown="cmd('/jog?d=0')" onpointerup="cmd('/stop')" onpointerleave="cmd('/stop')">Freq+</button>
-    </div>
-    <div class="row">
-      <button id="btnNudgeMB" onclick="nudge(-2)" oncontextmenu="editNudge(2); return false;">-200</button>
-      <button id="btnNudgeMA" onclick="nudge(-1)" oncontextmenu="editNudge(1); return false;">-50</button>
-      <button id="btnNudgePA" onclick="nudge(1)"  oncontextmenu="editNudge(1); return false;">+50</button>
-      <button id="btnNudgePB" onclick="nudge(2)"  oncontextmenu="editNudge(2); return false;">+200</button>
-    </div>
-    <div style="font-size:11px;color:#64748b;margin-bottom:6px;text-align:center">Hold any nudge button to edit both +/- steps together</div>
-    <input type="range" id="js" min="1" max="100" value="50" oninput="spd('jog',this.value)">
-    <div class="row" style="margin:0;font-size:12px;color:#cbd5e1;justify-content:space-between">
-      <span>Jog Speed</span><span id="jsv">50%</span>
-    </div>
+  <!-- Tab Bar -->
+  <div class="tab-bar">
+    <button id="tabCtrl" class="tab-btn active" onclick="switchTab('ctrl')">Control</button>
+    <button id="tabBand" class="tab-btn" onclick="switchTab('band')">Band Tuning</button>
   </div>
 
-  <!-- 2. Band Presets Section (8 Editable Slots) -->
-  <div class="card">
-    <h2>Band Presets</h2>
-    <div class="bgrid" id="bgrid"></div>
-  </div>
+  <!-- CONTROL TAB -->
+  <div id="paneCtrl" style="display:flex;flex-direction:column;gap:10px">
 
-  <!-- 3. Calibration Curve Section -->
-  <div class="card">
-    <h2>Calibration Curve &amp; Predictor</h2>
-    <div class="row" style="margin-bottom:6px">
-      <select id="fitMode" onchange="drawCal()" style="flex:1;margin:0">
-        <option value="poly">Polynomial Fit (deg 2-3)</option>
-        <option value="invf2">Physics Fit (step vs 1/f&sup2;)</option>
-      </select>
-      <span id="r2Badge" style="flex:1;font-size:12px;color:#38bdf8;font-weight:bold;text-align:right">Need &ge;2 bands</span>
-    </div>
-    <svg id="calSvg" viewBox="0 0 360 200" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d"></svg>
-    <div id="resList" style="font-size:10px;color:#94a3b8;text-align:left;margin-top:6px;line-height:1.4"></div>
-    <div class="row" style="margin-top:10px">
-      <input type="number" step="0.001" id="predFreq" placeholder="Target MHz (e.g. 14.250)" style="flex:2;margin:0" oninput="updatePred()">
-      <button class="amber" style="flex:1" onclick="goPred()">GO</button>
-    </div>
-    <div id="predOut" style="font-size:12px;color:#fbbf24;margin-top:4px;font-weight:bold;text-align:left">Predicted: -- steps</div>
-  </div>
-
-  <!-- Collapsible Less-Used Tools & Settings -->
-  <div class="card" style="display:flex;flex-direction:column;gap:4px">
-
-    <details>
-      <summary>Continuous Run</summary>
-      <div style="padding-top:8px">
-        <div class="row">
-          <button id="cfwd" class="green" onclick="cmd('/fwd')">Freq-</button>
-          <button id="cbwd" class="blue" onclick="cmd('/bwd')">Freq+</button>
-          <button class="red" onclick="cmd('/stop')">STOP</button>
-        </div>
-        <input type="range" id="cs" min="1" max="100" value="75" oninput="spd('cont',this.value)">
-        <div class="row" style="margin:0;font-size:12px;color:#cbd5e1;justify-content:space-between">
-          <span>Continuous Speed</span><span id="csv">75%</span>
-        </div>
+    <!-- 1. Jog (Hold) & Micro-Nudge Section -->
+    <div class="card">
+      <h2>Jog (Hold) &amp; Micro-Nudge <span style="text-transform:none;font-size:11px;color:#fbbf24;font-weight:normal">(Not kHz/MHz)</span></h2>
+      <div class="row">
+        <button id="jfwd" class="blue" onpointerdown="cmd('/jog?d=1')" onpointerup="cmd('/stop')" onpointerleave="cmd('/stop')">Freq-</button>
+        <button id="jbwd" class="blue" onpointerdown="cmd('/jog?d=0')" onpointerup="cmd('/stop')" onpointerleave="cmd('/stop')">Freq+</button>
       </div>
-    </details>
-
-    <details>
-      <summary>Angle Move &amp; Shaft Lock</summary>
-      <div style="padding-top:8px">
-        <div class="row" style="margin-bottom:8px">
-          <input type="number" id="ang" value="90" min="1" max="3600" style="margin:0;flex:1">
-          <button id="afwd" class="amber" style="flex:1" onclick="ang(1)">Freq-</button>
-          <button id="abwd" class="amber" style="flex:1" onclick="ang(0)">Freq+</button>
-        </div>
-        <button id="enBtn" class="red" style="width:100%" onclick="cmd('/toggle_en')">RELEASE SHAFT</button>
+      <div class="nh-title">Micro-Nudge &mdash; Motor Steps <span style="text-transform:none;color:#64748b;font-weight:normal">(Not kHz/MHz)</span></div>
+      <div class="row">
+        <button id="btnNudgeMB" onclick="nudge(-2)" oncontextmenu="editNudge(2); return false;">-200 st</button>
+        <button id="btnNudgeMA" onclick="nudge(-1)" oncontextmenu="editNudge(1); return false;">-50 st</button>
+        <button id="btnNudgePA" onclick="nudge(1)"  oncontextmenu="editNudge(1); return false;">+50 st</button>
+        <button id="btnNudgePB" onclick="nudge(2)"  oncontextmenu="editNudge(2); return false;">+200 st</button>
       </div>
-    </details>
+      <div style="font-size:11px;color:#64748b;margin-bottom:6px;text-align:center">Hold any nudge button to edit both +/- motor step sizes together</div>
+      <input type="range" id="js" min="1" max="100" value="50" oninput="spd('jog',this.value)">
+      <div class="row" style="margin:0;font-size:12px;color:#cbd5e1;justify-content:space-between">
+        <span>Jog Speed</span><span id="jsv">50%</span>
+      </div>
+    </div>
 
-    <details>
-      <summary>NanoVNA Auto-Tune (Web Serial)</summary>
-      <div style="padding-top:8px">
-        <div class="row" style="justify-content:space-between;margin-bottom:6px">
-          <span style="font-size:11px;color:#94a3b8">8-Band CW SOL Cal</span>
-          <span id="vnaCalBadge" style="font-size:11px;color:#94a3b8;font-weight:bold">No Cal</span>
+    <!-- 2. Band Presets Section (8 Editable Slots) -->
+    <div class="card">
+      <h2>Band Presets <span id="tolLbl" style="font-size:10px;color:#4ade80;text-transform:none;font-weight:normal">AT POS &plusmn;10 st</span></h2>
+      <div class="bgrid" id="bgrid"></div>
+    </div>
+
+    <!-- 3. Calibration Curve Section (Physics Fit Default) -->
+    <div class="card">
+      <h2>Calibration Curve &amp; Predictor</h2>
+      <div class="row" style="margin-bottom:6px">
+        <select id="fitMode" onchange="drawCal()" style="flex:1;margin:0">
+          <option value="invf2" selected>Physics Fit (step vs 1/f&sup2;)</option>
+          <option value="poly">Polynomial Fit (deg 2-3)</option>
+        </select>
+        <span id="r2Badge" style="flex:1;font-size:12px;color:#38bdf8;font-weight:bold;text-align:right">Need &ge;2 bands</span>
+      </div>
+      <svg id="calSvg" viewBox="0 0 360 200" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d"></svg>
+      <div id="resList" style="font-size:10px;color:#94a3b8;text-align:left;margin-top:6px;line-height:1.4"></div>
+      <div class="row" style="margin-top:10px">
+        <input type="number" step="0.001" id="predFreq" placeholder="Target MHz (e.g. 14.250)" style="flex:2;margin:0" oninput="updatePred()">
+        <button class="amber" style="flex:1" onclick="goPred()">GO</button>
+      </div>
+      <div id="predOut" style="font-size:12px;color:#fbbf24;margin-top:4px;font-weight:bold;text-align:left">Predicted: -- steps</div>
+    </div>
+
+    <!-- Collapsible Less-Used Tools & Settings -->
+    <div class="card" style="display:flex;flex-direction:column;gap:4px">
+
+      <details>
+        <summary>Continuous Run</summary>
+        <div style="padding-top:8px">
+          <div class="row">
+            <button id="cfwd" class="green" onclick="cmd('/fwd')">Freq-</button>
+            <button id="cbwd" class="blue" onclick="cmd('/bwd')">Freq+</button>
+            <button class="red" onclick="cmd('/stop')">STOP</button>
+          </div>
+          <input type="range" id="cs" min="1" max="100" value="75" oninput="spd('cont',this.value)">
+          <div class="row" style="margin:0;font-size:12px;color:#cbd5e1;justify-content:space-between">
+            <span>Continuous Speed</span><span id="csv">75%</span>
+          </div>
         </div>
-        <div class="row">
-          <button id="vnaBtn" class="cyan" onclick="connectVNA()">CONNECT VNA</button>
-          <button id="vnaReadBtn" class="green" onclick="readVnaSelected()" disabled>READ S11</button>
+      </details>
+
+      <details>
+        <summary>Angle Move &amp; Shaft Lock</summary>
+        <div style="padding-top:8px">
+          <div class="row" style="margin-bottom:8px">
+            <input type="number" id="ang" value="90" min="1" max="3600" style="margin:0;flex:1">
+            <button id="afwd" class="amber" style="flex:1" onclick="ang(1)">Freq-</button>
+            <button id="abwd" class="amber" style="flex:1" onclick="ang(0)">Freq+</button>
+          </div>
+          <button id="enBtn" class="red" style="width:100%" onclick="cmd('/toggle_en')">RELEASE SHAFT</button>
         </div>
-        <div class="row">
-          <button id="vnaCalO" class="amber" style="padding:8px;font-size:12px" onclick="calAllBands('open')" disabled>Cal OPEN</button>
-          <button id="vnaCalS" class="amber" style="padding:8px;font-size:12px" onclick="calAllBands('short')" disabled>Cal SHORT</button>
-          <button id="vnaCalL" class="amber" style="padding:8px;font-size:12px" onclick="calAllBands('load')" disabled>Cal LOAD</button>
-          <button class="muted" style="flex:0.6;padding:8px;font-size:11px" onclick="clearVnaCal()">CLR</button>
+      </details>
+
+      <details>
+        <summary>NanoVNA Auto-Tune (Web Serial)</summary>
+        <div style="padding-top:8px">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px">
+            <span style="font-size:11px;color:#94a3b8">8-Band CW SOL Cal</span>
+            <span id="vnaCalBadge" style="font-size:11px;color:#94a3b8;font-weight:bold">No Cal</span>
+          </div>
+          <div class="row">
+            <button id="vnaBtn" class="cyan" onclick="connectVNA()">CONNECT VNA</button>
+            <button id="vnaReadBtn" class="green" onclick="readVnaSelected()" disabled>READ S11</button>
+          </div>
+          <div class="row">
+            <button id="vnaCalO" class="amber" style="padding:8px;font-size:12px" onclick="calAllBands('open')" disabled>Cal OPEN</button>
+            <button id="vnaCalS" class="amber" style="padding:8px;font-size:12px" onclick="calAllBands('short')" disabled>Cal SHORT</button>
+            <button id="vnaCalL" class="amber" style="padding:8px;font-size:12px" onclick="calAllBands('load')" disabled>Cal LOAD</button>
+            <button class="muted" style="flex:0.6;padding:8px;font-size:11px" onclick="clearVnaCal()">CLR</button>
+          </div>
+          <div class="row" style="margin-bottom:4px">
+            <div style="flex:1"><label>Start Step</label><input type="number" id="scStart" value="-7000"></div>
+            <div style="flex:1"><label>End Step</label><input type="number" id="scEnd" value="-6000"></div>
+            <div style="flex:1"><label>Coarse St</label><input type="number" id="scStep" value="25"></div>
+          </div>
+          <div class="row">
+            <div style="flex:1.5"><label>Target Band Slot</label><select id="scSlot" onchange="updateScanRange()" style="margin-bottom:0"></select></div>
+            <button id="scanBtn" class="amber" style="margin-top:16px" onclick="startAutoScan()" disabled>AUTO-SCAN</button>
+            <button id="abortBtn" class="red" style="flex:0.6;margin-top:16px;display:none" onclick="scanAbort=true">STOP</button>
+          </div>
+          <div id="vnaStatus" style="font-size:11px;color:#94a3b8;text-align:left;margin-top:4px;line-height:1.4">Chrome/Edge desktop. Enable insecure-origin flag for HTTP.</div>
+          <svg id="scanSvg" viewBox="0 0 360 150" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d;margin-top:8px;display:none"></svg>
         </div>
+      </details>
+
+      <details>
+        <summary>Tuning, Soft Limits, Mode &amp; Home</summary>
+        <div style="padding-top:8px">
+          <div class="row">
+            <button id="modeBtn" class="cyan" onclick="cmd('/toggle_mode')">Mode: General</button>
+            <button class="red" onclick="zeroHomePrompt()">ZERO HOME</button>
+            <button class="red" style="background:#7f1d1d" onclick="resetBandsPrompt()">RESET BANDS</button>
+          </div>
+          <label>Steps per Revolution</label><input type="number" id="spr">
+          <label>Anti-Backlash Overshoot (steps)</label><input type="number" id="bl">
+          <label>At-Position Highlight Tolerance (&plusmn; steps)</label><input type="number" id="tolIn" value="10" min="0" max="500">
+          <label style="display:flex;align-items:center;gap:6px;margin:8px 0">
+            <input type="checkbox" id="limEn" style="width:auto;margin:0"> Enable Soft Limits
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:8px 0">
+            <input type="checkbox" id="invDir" style="width:auto;margin:0"> Invert Freq Direction (-steps = Freq+)
+          </label>
+          <div class="row">
+            <div style="flex:1"><label>Min Step</label><input type="number" id="limMin"></div>
+            <div style="flex:1"><label>Max Step</label><input type="number" id="limMax"></div>
+          </div>
+          <button class="green" onclick="saveTuning()" style="width:100%;margin-top:6px">SAVE TUNING</button>
+        </div>
+      </details>
+
+      <details>
+        <summary>Wi-Fi Settings</summary>
+        <div style="padding-top:8px">
+          <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Saved SSIDs appear below (passwords are never displayed). Leave password blank to keep existing password.</div>
+          <label style="display:flex;justify-content:space-between;align-items:center">
+            <span>Network 1 SSID / Password</span><span id="wb0" class="wbadge wbadge-empty">Empty</span>
+          </label>
+          <div class="row"><input type="text" id="s0" placeholder="SSID 1"><input type="password" id="p0" placeholder="Leave blank to keep"></div>
+          <label style="display:flex;justify-content:space-between;align-items:center">
+            <span>Network 2 SSID / Password</span><span id="wb1" class="wbadge wbadge-empty">Empty</span>
+          </label>
+          <div class="row"><input type="text" id="s1" placeholder="SSID 2"><input type="password" id="p1" placeholder="Leave blank to keep"></div>
+          <label style="display:flex;justify-content:space-between;align-items:center">
+            <span>Network 3 SSID / Password</span><span id="wb2" class="wbadge wbadge-empty">Empty</span>
+          </label>
+          <div class="row"><input type="text" id="s2" placeholder="SSID 3"><input type="password" id="p2" placeholder="Leave blank to keep"></div>
+          <button class="amber" onclick="saveWifi()" style="width:100%;margin-top:6px">SAVE &amp; REBOOT</button>
+        </div>
+      </details>
+
+      <details>
+        <summary>Backup / Restore (JSON)</summary>
+        <div style="padding-top:8px">
+          <div class="row">
+            <button class="blue" onclick="exportJson()">EXPORT</button>
+            <button class="green" onclick="importJson()">IMPORT</button>
+          </div>
+          <textarea id="jbox" rows="4" placeholder='Paste JSON backup here...' style="margin-bottom:0"></textarea>
+        </div>
+      </details>
+
+      <details>
+        <summary>Firmware Update (OTA)</summary>
+        <div style="padding-top:8px">
+          <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Installed Version: <b id="fwOta" style="color:#38bdf8">v1.2.0</b></div>
+          <form method="POST" action="/update" enctype="multipart/form-data">
+            <input type="file" name="update" accept=".bin" required style="margin-bottom:10px;color:#cbd5e1;max-width:100%">
+            <button type="submit" class="amber" style="width:100%">UPLOAD .BIN</button>
+          </form>
+        </div>
+      </details>
+    </div>
+
+  </div><!-- /paneCtrl -->
+
+  <!-- BAND TUNING TAB (Web-Only 2-Point Interpolation) -->
+  <div id="paneBand" style="display:none;flex-direction:column;gap:10px">
+    <div class="card">
+      <h2>2-Point Band Tuning <span style="font-size:10px;color:#38bdf8;text-transform:none;font-weight:normal">Web-only</span></h2>
+      <label>Select Band</label>
+      <select id="btBandSel" onchange="renderBandTuning()"></select>
+
+      <div class="bt-box" style="margin-top:6px">
+        <div style="font-size:11px;color:#38bdf8;font-weight:bold;margin-bottom:4px">LOW EDGE (Point A)</div>
         <div class="row" style="margin-bottom:4px">
-          <div style="flex:1"><label>Start Step</label><input type="number" id="scStart" value="-7000"></div>
-          <div style="flex:1"><label>End Step</label><input type="number" id="scEnd" value="-6000"></div>
-          <div style="flex:1"><label>Coarse St</label><input type="number" id="scStep" value="25"></div>
+          <div style="flex:1.2"><label>Freq (MHz)</label><input type="number" step="0.001" id="btLoF" oninput="updateBtCalc()"></div>
+          <div style="flex:1.2"><label>Steps</label><input type="number" id="btLoS" oninput="updateBtCalc()"></div>
         </div>
-        <div class="row">
-          <div style="flex:1.5"><label>Target Band Slot</label><select id="scSlot" onchange="updateScanRange()" style="margin-bottom:0"></select></div>
-          <button id="scanBtn" class="amber" style="margin-top:16px" onclick="startAutoScan()" disabled>AUTO-SCAN</button>
-          <button id="abortBtn" class="red" style="flex:0.6;margin-top:16px;display:none" onclick="scanAbort=true">STOP</button>
+        <div class="row" style="margin:0">
+          <button class="muted" style="padding:7px;font-size:11px" onclick="captureEdge('lo')">CAPTURE CUR</button>
+          <button id="btVnaLoBtn" class="cyan" style="padding:7px;font-size:11px" onclick="vnaTuneEdge('lo')">VNA Tune</button>
+          <button class="green" style="padding:7px;font-size:11px" onclick="saveEdge('lo')">SAVE EDGE</button>
         </div>
-        <div id="vnaStatus" style="font-size:11px;color:#94a3b8;text-align:left;margin-top:4px;line-height:1.4">Chrome/Edge desktop. Enable insecure-origin flag for HTTP.</div>
-        <svg id="scanSvg" viewBox="0 0 360 150" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d;margin-top:8px;display:none"></svg>
       </div>
-    </details>
 
-    <details>
-      <summary>Tuning, Soft Limits, Mode &amp; Home</summary>
-      <div style="padding-top:8px">
-        <div class="row">
-          <button id="modeBtn" class="cyan" onclick="cmd('/toggle_mode')">Mode: General</button>
-          <button class="red" onclick="zeroHomePrompt()">ZERO HOME</button>
-          <button class="red" style="background:#7f1d1d" onclick="resetBandsPrompt()">RESET BANDS</button>
+      <div class="bt-box">
+        <div style="font-size:11px;color:#fbbf24;font-weight:bold;margin-bottom:4px">HIGH EDGE (Point B)</div>
+        <div class="row" style="margin-bottom:4px">
+          <div style="flex:1.2"><label>Freq (MHz)</label><input type="number" step="0.001" id="btHiF" oninput="updateBtCalc()"></div>
+          <div style="flex:1.2"><label>Steps</label><input type="number" id="btHiS" oninput="updateBtCalc()"></div>
         </div>
-        <label>Steps per Revolution</label><input type="number" id="spr">
-        <label>Anti-Backlash Overshoot (steps)</label><input type="number" id="bl">
-        <label style="display:flex;align-items:center;gap:6px;margin:8px 0">
-          <input type="checkbox" id="limEn" style="width:auto;margin:0"> Enable Soft Limits
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;margin:8px 0">
-          <input type="checkbox" id="invDir" style="width:auto;margin:0"> Invert Freq Direction (-steps = Freq+)
-        </label>
-        <div class="row">
-          <div style="flex:1"><label>Min Step</label><input type="number" id="limMin"></div>
-          <div style="flex:1"><label>Max Step</label><input type="number" id="limMax"></div>
+        <div class="row" style="margin:0">
+          <button class="muted" style="padding:7px;font-size:11px" onclick="captureEdge('hi')">CAPTURE CUR</button>
+          <button id="btVnaHiBtn" class="cyan" style="padding:7px;font-size:11px" onclick="vnaTuneEdge('hi')">VNA Tune</button>
+          <button class="green" style="padding:7px;font-size:11px" onclick="saveEdge('hi')">SAVE EDGE</button>
         </div>
-        <button class="green" onclick="saveTuning()" style="width:100%;margin-top:6px">SAVE TUNING</button>
       </div>
-    </details>
 
-    <details>
-      <summary>Wi-Fi Settings</summary>
-      <div style="padding-top:8px">
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Saved SSIDs appear below (passwords are never displayed). Leave password blank to keep existing password.</div>
-        <label style="display:flex;justify-content:space-between;align-items:center">
-          <span>Network 1 SSID / Password</span><span id="wb0" class="wbadge wbadge-empty">Empty</span>
-        </label>
-        <div class="row"><input type="text" id="s0" placeholder="SSID 1"><input type="password" id="p0" placeholder="Leave blank to keep"></div>
-        <label style="display:flex;justify-content:space-between;align-items:center">
-          <span>Network 2 SSID / Password</span><span id="wb1" class="wbadge wbadge-empty">Empty</span>
-        </label>
-        <div class="row"><input type="text" id="s1" placeholder="SSID 2"><input type="password" id="p1" placeholder="Leave blank to keep"></div>
-        <label style="display:flex;justify-content:space-between;align-items:center">
-          <span>Network 3 SSID / Password</span><span id="wb2" class="wbadge wbadge-empty">Empty</span>
-        </label>
-        <div class="row"><input type="text" id="s2" placeholder="SSID 3"><input type="password" id="p2" placeholder="Leave blank to keep"></div>
-        <button class="amber" onclick="saveWifi()" style="width:100%;margin-top:6px">SAVE &amp; REBOOT</button>
-      </div>
-    </details>
+      <div id="btVnaMsg" style="font-size:11px;color:#94a3b8;margin-bottom:6px;min-height:14px"></div>
+      <div id="btRateOut" style="font-size:11px;color:#cbd5e1;margin-bottom:6px">Tuning rate: -- st/kHz &middot; -- Hz/step</div>
+      <svg id="btSvg" viewBox="0 0 360 56" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d;margin-bottom:8px"></svg>
 
-    <details>
-      <summary>Backup / Restore (JSON)</summary>
-      <div style="padding-top:8px">
-        <div class="row">
-          <button class="blue" onclick="exportJson()">EXPORT</button>
-          <button class="green" onclick="importJson()">IMPORT</button>
-        </div>
-        <textarea id="jbox" rows="4" placeholder='Paste JSON backup here...' style="margin-bottom:0"></textarea>
+      <div class="row" style="margin-bottom:4px">
+        <input type="number" step="0.001" id="btTargetF" placeholder="Target MHz (e.g. 7.125)" style="flex:2;margin:0" oninput="updateBtCalc()">
+        <button class="amber" style="flex:1.1" onclick="goToBtFreq()">GO TO FREQ</button>
       </div>
-    </details>
+      <div id="btTargetOut" style="font-size:12px;color:#4ade80;font-weight:bold">Target: -- steps</div>
+    </div>
 
-    <details>
-      <summary>Firmware Update (OTA)</summary>
-      <div style="padding-top:8px">
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Installed Version: <b id="fwOta" style="color:#38bdf8">--</b></div>
-        <form method="POST" action="/update" enctype="multipart/form-data">
-          <input type="file" name="update" accept=".bin" required style="margin-bottom:10px;color:#cbd5e1;max-width:100%">
-          <button type="submit" class="amber" style="width:100%">UPLOAD .BIN</button>
-        </form>
-      </div>
-    </details>
-  </div>
+    <div class="card" style="opacity:0.75">
+      <h2>Transceiver CAT Link <span style="font-size:10px;color:#94a3b8;text-transform:none;font-weight:normal">Planned</span></h2>
+      <div style="font-size:11px;color:#94a3b8">Future direct rig frequency tracking (CI-V / CAT over Web Serial).</div>
+    </div>
+  </div><!-- /paneBand -->
 
   <!-- Copyright Footer -->
-  <div class="footer">&copy; 2026 G2DJM &middot; MagLoopControl <span id="fwFoot"></span></div>
+  <div class="footer">&copy; 2026 G2DJM &middot; MagLoopControl <span id="fwFoot">v1.2.0</span></div>
 
 </div>
 
 <script>
 let BN=['40m','30m','20m','17m','15m','12m','10m','6m'];
 let cfgLoaded=false, wifiLoaded=false, editIdx=-1, lastBands=[], lastFreqs=[7.074,10.136,14.074,18.100,21.074,24.915,28.074,50.313], curPos=0;
-let fitCoefs=null, fitType='poly', lastPredStep=null;
-let nValA=50, nValB=200, isAntMode=false, invFreqDir=true;
+let edgesLoF=[], edgesLoS=[], edgesLoV=[], edgesHiF=[], edgesHiS=[], edgesHiV=[];
+let fitCoefs=null, fitType='invf2', lastPredStep=null, btTargetStep=null;
+let nValA=50, nValB=200, isAntMode=false, invFreqDir=true, atPosTol=10;
 let suppressNudgeClick=false;
 let scanPoints=[];
 
@@ -1054,6 +1140,15 @@ const cDiv = (a,b) => {
   return d < 1e-18 ? [0,0] : [(a[0]*b[0]+a[1]*b[1])/d, (a[1]*b[0]-a[0]*b[1])/d];
 };
 const cMag = (a) => Math.hypot(a[0], a[1]);
+
+function switchTab(t){
+  const isCtrl = (t==='ctrl');
+  document.getElementById('paneCtrl').style.display = isCtrl ? 'flex' : 'none';
+  document.getElementById('paneBand').style.display = isCtrl ? 'none' : 'flex';
+  document.getElementById('tabCtrl').className = 'tab-btn' + (isCtrl ? ' active' : '');
+  document.getElementById('tabBand').className = 'tab-btn' + (!isCtrl ? ' active' : '');
+  if(!isCtrl) renderBandTuning();
+}
 
 function setVnaMsg(msg, color='#94a3b8'){
   const el=document.getElementById('vnaStatus');
@@ -1088,16 +1183,23 @@ function updateVnaCalUI(){
 }
 function refreshSlotSelect(){
   const sel=document.getElementById('scSlot');
-  if(!sel) return;
-  const prev=sel.value;
-  sel.innerHTML=BN.map((n,i)=>`<option value="${i}">${n} (${Number(lastFreqs[i]).toFixed(3)} MHz)</option>`).join('');
-  if(prev !== '' && parseInt(prev,10) < BN.length) sel.value=prev;
+  if(sel){
+    const prev=sel.value;
+    sel.innerHTML=BN.map((n,i)=>`<option value="${i}">${n} (${Number(lastFreqs[i]).toFixed(3)} MHz)</option>`).join('');
+    if(prev !== '' && parseInt(prev,10) < BN.length) sel.value=prev;
+  }
+  const bsel=document.getElementById('btBandSel');
+  if(bsel){
+    const prev=bsel.value;
+    bsel.innerHTML=BN.map((n,i)=>`<option value="${i}">${n}</option>`).join('');
+    if(prev !== '' && parseInt(prev,10) < BN.length) bsel.value=prev;
+  }
 }
 
 async function connectVNA(){
   if(!('serial' in navigator)){
     setVnaMsg('Web Serial unavailable. Use Chrome/Edge & enable insecure-origin flag for HTTP.','#f87171');
-    return;
+    return false;
   }
   try {
     vnaPort = await navigator.serial.requestPort();
@@ -1109,8 +1211,10 @@ async function connectVNA(){
     document.getElementById('vnaBtn').className='green';
     ['vnaReadBtn','vnaCalO','vnaCalS','vnaCalL','scanBtn'].forEach(id=>document.getElementById(id).disabled=false);
     setVnaMsg('NanoVNA V2.2 connected @ 115200 baud.','#4ade80');
+    return true;
   } catch(e){
     setVnaMsg('Connect failed: '+e.message,'#f87171');
+    return false;
   }
 }
 
@@ -1155,15 +1259,18 @@ function applySOL(gm, idx){
   return cDiv(num, cAdd(Er, cMul(Es,num)));
 }
 
-async function readVnaMetric(idx){
-  const fMHz=Number(lastFreqs[idx]);
+async function readVnaMetricAtFreq(fMHz, calIdx){
   const gm=await readRawAtFreq(fMHz);
-  const corr=applySOL(gm, idx);
+  const corr=applySOL(gm, calIdx);
   const active=corr || gm;
   const mag=cMag(active);
   const db=20*Math.log10(Math.max(1e-9, mag));
   const swr=mag<0.999 ? (1+mag)/(1-mag) : 99.9;
   return { fMHz, db, swr, cal: !!corr };
+}
+
+async function readVnaMetric(idx){
+  return readVnaMetricAtFreq(Number(lastFreqs[idx]), idx);
 }
 
 function setVnaBusy(busy){
@@ -1349,6 +1456,132 @@ async function startAutoScan(){
   }
 }
 
+// =========================================================================
+// Band Tuning Tab (2-Point Linear Interpolation + VNA Tune Edge)
+// =========================================================================
+function renderBandTuning(){
+  const idx = parseInt(document.getElementById('btBandSel').value || '0', 10);
+  document.getElementById('btLoF').value = (edgesLoF[idx] !== undefined) ? Number(edgesLoF[idx]).toFixed(3) : '';
+  document.getElementById('btLoS').value = edgesLoV[idx] ? edgesLoS[idx] : '';
+  document.getElementById('btHiF').value = (edgesHiF[idx] !== undefined) ? Number(edgesHiF[idx]).toFixed(3) : '';
+  document.getElementById('btHiS').value = edgesHiV[idx] ? edgesHiS[idx] : '';
+  updateBtCalc();
+}
+
+function captureEdge(which){
+  document.getElementById(which==='lo'?'btLoS':'btHiS').value = curPos;
+  updateBtCalc();
+}
+
+function saveEdge(which){
+  const idx = parseInt(document.getElementById('btBandSel').value || '0', 10);
+  const f = parseFloat(document.getElementById(which==='lo'?'btLoF':'btHiF').value);
+  const s = parseInt(document.getElementById(which==='lo'?'btLoS':'btHiS').value, 10);
+  if(isNaN(f) || f<=0 || isNaN(s)){
+    document.getElementById('btVnaMsg').innerText = 'Enter valid frequency and step count first.';
+    document.getElementById('btVnaMsg').style.color = '#f87171';
+    return;
+  }
+  fetch(`/save_band_edge?i=${idx}&e=${which}&f=${f}&s=${s}`).then(()=>{
+    document.getElementById('btVnaMsg').innerText = `Saved ${BN[idx]} ${which==='lo'?'Low':'High'} edge: ${f.toFixed(3)} MHz @ ${s} st`;
+    document.getElementById('btVnaMsg').style.color = '#4ade80';
+    sync();
+  });
+}
+
+async function vnaTuneEdge(which){
+  const idx = parseInt(document.getElementById('btBandSel').value || '0', 10);
+  const fMHz = parseFloat(document.getElementById(which==='lo'?'btLoF':'btHiF').value);
+  const msgEl = document.getElementById('btVnaMsg');
+  const btn = document.getElementById(which==='lo'?'btVnaLoBtn':'btVnaHiBtn');
+  if(isNaN(fMHz) || fMHz<=0){
+    msgEl.innerText = 'Enter a valid frequency (MHz) first.';
+    msgEl.style.color = '#f87171';
+    return;
+  }
+  if(!vnaPort){
+    const ok = await connectVNA();
+    if(!ok){ msgEl.innerText = 'Connect NanoVNA first.'; msgEl.style.color = '#f87171'; return; }
+  }
+  const orig = btn.innerText;
+  btn.innerText = 'Scanning...'; btn.className = 'amber'; btn.disabled = true;
+  let center = curPos;
+  if(lastBands[idx] !== null && lastBands[idx] !== undefined) center = Number(lastBands[idx]);
+  else if(fitCoefs) center = Math.round(evalFit(fMHz));
+  const step = Math.max(5, parseInt(document.getElementById('scStep').value, 10) || 25);
+  let start = center - 400, end = center + 400;
+  let bestStep = center, bestDb = 999, bestSwr = 99.9;
+  try {
+    for(let pos=start; pos<=end; pos+=step){
+      await moveAndWait(pos);
+      const m = await readVnaMetricAtFreq(fMHz, idx);
+      if(m.db < bestDb){ bestDb = m.db; bestSwr = m.swr; bestStep = pos; }
+      msgEl.innerText = `VNA ${fMHz.toFixed(3)} MHz: ${pos} st | VSWR ${m.swr.toFixed(2)} (best ${bestSwr.toFixed(2)} @ ${bestStep})`;
+      msgEl.style.color = '#fbbf24';
+    }
+    await moveAndWait(bestStep);
+    document.getElementById(which==='lo'?'btLoS':'btHiS').value = bestStep;
+    saveEdge(which);
+    msgEl.innerText = `Found ${fMHz.toFixed(3)} MHz @ ${bestStep} st (VSWR ${bestSwr.toFixed(2)})`;
+    msgEl.style.color = '#4ade80';
+  } catch(e){
+    msgEl.innerText = 'VNA Tune error: '+e.message;
+    msgEl.style.color = '#f87171';
+  } finally {
+    btn.innerText = orig; btn.className = 'cyan'; btn.disabled = false;
+  }
+}
+
+function updateBtCalc(){
+  const loF = parseFloat(document.getElementById('btLoF').value);
+  const loS = parseFloat(document.getElementById('btLoS').value);
+  const hiF = parseFloat(document.getElementById('btHiF').value);
+  const hiS = parseFloat(document.getElementById('btHiS').value);
+  const tF  = parseFloat(document.getElementById('btTargetF').value);
+  const rateEl = document.getElementById('btRateOut');
+  const outEl  = document.getElementById('btTargetOut');
+  const svg    = document.getElementById('btSvg');
+
+  if(isNaN(loF) || isNaN(loS) || isNaN(hiF) || isNaN(hiS) || hiF === loF){
+    btTargetStep = null;
+    rateEl.innerText = 'Tuning rate: enter both Low & High edges';
+    outEl.innerText = 'Target: -- steps';
+    svg.innerHTML = '<text x="180" y="32" text-anchor="middle" fill="#64748b" font-size="11">Set Low &amp; High edges to show band bar</text>';
+    return;
+  }
+
+  const slope = (hiS - loS) / (hiF - loF); // steps per MHz
+  const stPerKHz = Math.abs(slope / 1000);
+  const hzPerSt  = stPerKHz > 0 ? (1000 / stPerKHz) : 0;
+  rateEl.innerText = `Tuning rate: ${stPerKHz.toFixed(2)} st/kHz \u00b7 ${Math.round(hzPerSt)} Hz/step`;
+
+  const padL=18, padR=18, W=360-padL-padR, y=28;
+  let s = `<line x1="${padL}" y1="${y}" x2="${padL+W}" y2="${y}" stroke="#334155" stroke-width="4" stroke-linecap="round"/>`;
+  s += `<circle cx="${padL}" cy="${y}" r="5" fill="#38bdf8"/><text x="${padL}" y="${y+18}" fill="#94a3b8" font-size="9">${loF.toFixed(3)}</text>`;
+  s += `<circle cx="${padL+W}" cy="${y}" r="5" fill="#fbbf24"/><text x="${padL+W}" y="${y+18}" text-anchor="end" fill="#94a3b8" font-size="9">${hiF.toFixed(3)}</text>`;
+
+  const fracCur = Math.max(0, Math.min(1, (curPos - loS) / (hiS - loS || 1)));
+  const cx = (padL + fracCur * W).toFixed(1);
+  s += `<circle cx="${cx}" cy="${y}" r="5" fill="#22c55e" stroke="#0f172a" stroke-width="1.5"/>`;
+
+  if(!isNaN(tF)){
+    btTargetStep = Math.round(loS + slope * (tF - loF));
+    outEl.innerText = `Target: ${btTargetStep} steps (@ ${tF.toFixed(3)} MHz)`;
+    const fracT = Math.max(0, Math.min(1, (tF - loF) / (hiF - loF)));
+    const tx = (padL + fracT * W).toFixed(1);
+    s += `<polygon points="${tx},${y-14} ${Number(tx)-5},${y-6} ${Number(tx)+5},${y-6}" fill="#fbbf24"/>`;
+  } else {
+    btTargetStep = null;
+    outEl.innerText = 'Target: -- steps';
+  }
+  svg.innerHTML = s;
+}
+
+function goToBtFreq(){
+  if(btTargetStep === null) return;
+  cmd('/goto?step=' + btTargetStep);
+}
+
 function applyWidth(isWide){
   const root = document.getElementById('appRoot');
   const btn = document.getElementById('widthBtn');
@@ -1366,6 +1599,7 @@ function renderBands(){
   let h='';
   BN.forEach((n,i)=>{
     let v=lastBands[i], f=lastFreqs[i];
+    let isAtPos = (v !== null && v !== undefined && Math.abs(curPos - Number(v)) <= atPosTol);
     if(editIdx===i){
       h+=`<div class="bcell" style="border-color:#fbbf24">
         <div class="bhead"><b>EDIT</b><span class="bfreq">@ ${curPos} st</span></div>
@@ -1376,11 +1610,11 @@ function renderBands(){
           <button class="muted" style="padding:6px;font-size:12px" onclick="editIdx=-1;renderBands()">X</button>
         </div></div>`;
     } else {
-      h+=`<div class="bcell">
-        <div class="bhead"><b>${n}</b><span class="bfreq">${v===null?'--':Number(f).toFixed(3)+' MHz'}</span></div>
+      h+=`<div class="bcell${isAtPos?' at-pos':''}">
+        <div class="bhead"><b>${n}${isAtPos?' <span class="at-badge">AT POS</span>':''}</b><span class="bfreq">${v===null?'--':Number(f).toFixed(3)+' MHz'}</span></div>
         <small>${v===null?'not set':v+' steps'}</small>
         <div class="row" style="margin:0">
-          <button class="blue" style="flex:2;padding:8px;font-size:13px" onclick="cmd('/band_go?i=${i}')">${v===null?'--':'GO'}</button>
+          <button class="${isAtPos?'green':'blue'}" style="flex:2;padding:8px;font-size:13px" onclick="cmd('/band_go?i=${i}')">${v===null?'--':(isAtPos?'AT POS':'GO')}</button>
           <button class="muted" style="flex:1;padding:8px;font-size:13px" onclick="editIdx=${i};renderBands()">SET</button>
         </div></div>`;
     }
@@ -1414,7 +1648,7 @@ function setupNudgeHold(btnId, pairIdx) {
 
 function editNudge(pairIdx) {
   let cur = pairIdx === 1 ? nValA : nValB;
-  let res = prompt(`Set BOTH +/- step size for Nudge ${pairIdx === 1 ? 'A' : 'B'} (1 - 5000):`, cur);
+  let res = prompt(`Set BOTH +/- motor step size for Nudge ${pairIdx === 1 ? 'A' : 'B'} (1 - 5000):`, cur);
   if (res !== null) {
     let v = Math.abs(parseInt(res, 10));
     if (!isNaN(v) && v >= 1 && v <= 5000) {
@@ -1608,8 +1842,8 @@ function ang(d){
   fetch('/ang?d='+d+'&a='+a).then(sync);
 }
 function saveTuning(){
-  let q=`/save_tuning?spr=${spr.value}&bl=${bl.value}&le=${limEn.checked?1:0}&min=${limMin.value}&max=${limMax.value}&inv=${invDir.checked?1:0}`;
-  fetch(q).then(()=>alert('Tuning saved!'));
+  let q=`/save_tuning?spr=${spr.value}&bl=${bl.value}&le=${limEn.checked?1:0}&min=${limMin.value}&max=${limMax.value}&inv=${invDir.checked?1:0}&tol=${tolIn.value}`;
+  fetch(q).then(()=>{ sync(); alert('Tuning saved!'); });
 }
 function saveWifi(){
   let q=`/save_wifi?s0=${encodeURIComponent(s0.value)}&p0=${encodeURIComponent(p0.value)}&s1=${encodeURIComponent(s1.value)}&p1=${encodeURIComponent(p1.value)}&s2=${encodeURIComponent(s2.value)}&p2=${encodeURIComponent(p2.value)}`;
@@ -1628,6 +1862,8 @@ function sync(){
     curPos=s.pos;
     isAntMode=!!s.ant;
     invFreqDir=(s.inv !== undefined) ? !!s.inv : true;
+    atPosTol=(s.tol !== undefined) ? Number(s.tol) : 10;
+    document.getElementById('tolLbl').innerText='AT POS \u00b1'+atPosTol+' st';
     document.getElementById('st-pos').innerText='Pos: '+s.pos+' st';
     document.getElementById('st-net').innerText=s.ap?'AP: 192.168.4.1':'Connected';
     document.getElementById('st-mode').innerText=s.ant?'ANTENNA':'GENERAL';
@@ -1650,22 +1886,24 @@ function sync(){
 
     nValA = s.ndA || 50;
     nValB = s.ndB || 200;
-    document.getElementById('btnNudgeMA').innerText = `-${nValA}`;
-    document.getElementById('btnNudgePA').innerText = `+${nValA}`;
-    document.getElementById('btnNudgeMB').innerText = `-${nValB}`;
-    document.getElementById('btnNudgePB').innerText = `+${nValB}`;
+    document.getElementById('btnNudgeMA').innerText = `-${nValA} st`;
+    document.getElementById('btnNudgePA').innerText = `+${nValA} st`;
+    document.getElementById('btnNudgeMB').innerText = `-${nValB} st`;
+    document.getElementById('btnNudgePB').innerText = `+${nValB} st`;
 
     if (s.names) BN = s.names;
     lastBands=s.bands;
     lastFreqs=s.freqs;
+    if (s.eLoF){ edgesLoF=s.eLoF; edgesLoS=s.eLoS; edgesLoV=s.eLoV; edgesHiF=s.eHiF; edgesHiS=s.eHiS; edgesHiV=s.eHiV; }
     if(editIdx===-1) renderBands();
     if(!isScanning) refreshSlotSelect();
     drawCal();
     if(!cfgLoaded){
       spr.value=s.spr; bl.value=s.bl; limEn.checked=s.le; limMin.value=s.lmin; limMax.value=s.lmax;
-      invDir.checked=invFreqDir;
+      invDir.checked=invFreqDir; tolIn.value=atPosTol;
       cfgLoaded=true;
       updateScanRange();
+      renderBandTuning();
     }
     if(s.wssids && !wifiLoaded){
       for(let i=0;i<3;i++){
@@ -1740,6 +1978,29 @@ void setupWebRoutes() {
     saveBandPreset(server.arg("i").toInt(), f, n);
     server.send(200, "text/plain", "OK");
   });
+  // v1.2.0: Save Low/High Band Tuning Edge
+  server.on("/save_band_edge", []() {
+    int idx = server.arg("i").toInt();
+    String edge = server.arg("e");
+    float f = server.arg("f").toFloat();
+    long s = server.arg("s").toInt();
+    if (idx >= 0 && idx < NUM_BANDS && f > 0.0f) {
+      if (edge == "lo") {
+        edgeLoFreq[idx] = f; edgeLoStep[idx] = s; edgeLoValid[idx] = true;
+        prefs.putFloat((String("bLoF_") + idx).c_str(), f);
+        prefs.putLong((String("bLoS_") + idx).c_str(), s);
+        prefs.putBool((String("bLoV_") + idx).c_str(), true);
+      } else {
+        edgeHiFreq[idx] = f; edgeHiStep[idx] = s; edgeHiValid[idx] = true;
+        prefs.putFloat((String("bHiF_") + idx).c_str(), f);
+        prefs.putLong((String("bHiS_") + idx).c_str(), s);
+        prefs.putBool((String("bHiV_") + idx).c_str(), true);
+      }
+      server.send(200, "text/plain", "OK");
+    } else {
+      server.send(400, "text/plain", "Bad edge args");
+    }
+  });
   server.on("/clear_bands", []() {
     if (server.hasArg("all")) {
       for (int i = 0; i < NUM_BANDS; i++) {
@@ -1772,12 +2033,17 @@ void setupWebRoutes() {
     minStepLimit  = server.arg("min").toInt();
     maxStepLimit  = server.arg("max").toInt();
     invertFreqDir = (server.arg("inv") == "1");
+    if (server.hasArg("tol")) {
+      atPosTol = constrain(server.arg("tol").toInt(), 0L, 500L);
+      prefs.putLong("atTol", atPosTol);
+    }
     prefs.putLong("spr", stepsPerRev);
     prefs.putLong("bl", backlashSteps);
     prefs.putBool("limEn", limitsEnabled);
     prefs.putLong("limMin", minStepLimit);
     prefs.putLong("limMax", maxStepLimit);
     prefs.putBool("invDir", invertFreqDir);
+    uiDirty = true;
     server.send(200, "text/plain", "OK");
   });
 
@@ -1799,6 +2065,7 @@ void setupWebRoutes() {
 
   server.on("/export", []() {
     String j = "{\"spr\":" + String(stepsPerRev) + ",\"bl\":" + String(backlashSteps) +
+               ",\"tol\":" + String(atPosTol) +
                ",\"le\":" + (limitsEnabled ? "true" : "false") +
                ",\"inv\":" + (invertFreqDir ? "true" : "false") +
                ",\"lmin\":" + String(minStepLimit) + ",\"lmax\":" + String(maxStepLimit) +
@@ -1894,11 +2161,17 @@ void setupWebRoutes() {
                     (currentMode == MODE_JOG) ? "JOGGING" :
                     (currentMode == MODE_ANGLE) ? "ANGLE" : "GOTO";
     String namesJson = "[", bandsJson = "[", freqsJson = "[", wifiJson = "[";
+    String eLoF = "[", eLoS = "[", eLoV = "[", eHiF = "[", eHiS = "[", eHiV = "[";
     for (int i = 0; i < NUM_BANDS; i++) {
-      if (i > 0) { namesJson += ","; bandsJson += ","; freqsJson += ","; }
+      if (i > 0) {
+        namesJson += ","; bandsJson += ","; freqsJson += ",";
+        eLoF += ","; eLoS += ","; eLoV += ","; eHiF += ","; eHiS += ","; eHiV += ",";
+      }
       namesJson += "\"" + presetNames[i] + "\"";
       bandsJson += presetValid[i] ? String(presetSteps[i]) : "null";
       freqsJson += String(presetFreqMHz[i], 3);
+      eLoF += String(edgeLoFreq[i], 3); eLoS += String(edgeLoStep[i]); eLoV += edgeLoValid[i] ? "true" : "false";
+      eHiF += String(edgeHiFreq[i], 3); eHiS += String(edgeHiStep[i]); eHiV += edgeHiValid[i] ? "true" : "false";
     }
     for (int i = 0; i < MAX_WIFI_SLOTS; i++) {
       if (i > 0) wifiJson += ",";
@@ -1908,9 +2181,11 @@ void setupWebRoutes() {
       wifiJson += "\"" + s + "\"";
     }
     namesJson += "]"; bandsJson += "]"; freqsJson += "]"; wifiJson += "]";
+    eLoF += "]"; eLoS += "]"; eLoV += "]"; eHiF += "]"; eHiS += "]"; eHiV += "]";
     String json = "{\"fw\":\"" + String(FW_VERSION) +
                   "\",\"author\":\"" + String(FW_AUTHOR) +
                   "\",\"mode\":\"" + String(m) + "\",\"pos\":" + String(cur) +
+                  ",\"tol\":" + String(atPosTol) +
                   ",\"en\":" + (motorEnabled ? "true" : "false") +
                   ",\"ant\":" + (antennaMode ? "true" : "false") +
                   ",\"inv\":" + (invertFreqDir ? "true" : "false") +
@@ -1920,6 +2195,8 @@ void setupWebRoutes() {
                   ",\"lmin\":" + String(minStepLimit) + ",\"lmax\":" + String(maxStepLimit) +
                   ",\"ndA\":" + String(nudgeValA) + ",\"ndB\":" + String(nudgeValB) +
                   ",\"names\":" + namesJson + ",\"bands\":" + bandsJson + ",\"freqs\":" + freqsJson +
+                  ",\"eLoF\":" + eLoF + ",\"eLoS\":" + eLoS + ",\"eLoV\":" + eLoV +
+                  ",\"eHiF\":" + eHiF + ",\"eHiS\":" + eHiS + ",\"eHiV\":" + eHiV +
                   ",\"wssids\":" + wifiJson + "}";
     server.send(200, "application/json", json);
   });
@@ -2018,6 +2295,7 @@ void setup() {
   minStepLimit  = prefs.getLong("limMin", -5000);
   maxStepLimit  = prefs.getLong("limMax", 5000);
   invertFreqDir = prefs.getBool("invDir", true);
+  atPosTol      = prefs.getLong("atTol", 10);
   nudgeValA     = prefs.getLong("nd_A2", 50);
   nudgeValB     = prefs.getLong("nd_B2", 200);
 
@@ -2026,6 +2304,13 @@ void setup() {
     presetValid[i]   = prefs.getBool((String("bV_") + i).c_str(), false);
     presetSteps[i]   = prefs.getLong((String("bS_") + i).c_str(), 0);
     presetFreqMHz[i] = prefs.getFloat((String("bF_") + i).c_str(), DEFAULT_FREQS[i]);
+
+    edgeLoFreq[i]    = prefs.getFloat((String("bLoF_") + i).c_str(), DEFAULT_EDGE_LO[i]);
+    edgeLoStep[i]    = prefs.getLong((String("bLoS_") + i).c_str(), 0);
+    edgeLoValid[i]   = prefs.getBool((String("bLoV_") + i).c_str(), false);
+    edgeHiFreq[i]    = prefs.getFloat((String("bHiF_") + i).c_str(), DEFAULT_EDGE_HI[i]);
+    edgeHiStep[i]    = prefs.getLong((String("bHiS_") + i).c_str(), 0);
+    edgeHiValid[i]   = prefs.getBool((String("bHiV_") + i).c_str(), false);
   }
 
   motorEnabled = !antennaMode;
