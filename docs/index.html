@@ -1,789 +1,570 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<meta charset="utf-8">
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>MagLoop Console — Interactive Demo (G2DJM)</title>
+<title>MagLoop Console v1.2.0 — Live Simulator &amp; Web Flasher</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <style>
-  body{font-family:sans-serif;background:#0b0f17;color:#f1f5f9;margin:0;padding:12px;display:flex;justify-content:center}
-  .app-container{width:100%;max-width:440px;display:flex;flex-direction:column;gap:10px;transition:max-width 0.2s ease}
-  .app-container.wide{max-width:800px}
-  .demo-banner{background:#1e3a5f;border:1px solid #38bdf8;color:#e0f2fe;border-radius:10px;padding:8px 12px;font-size:12px;line-height:1.4;text-align:center}
-  .demo-banner b{color:#7dd3fc}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,sans-serif;background:#0b0f17;color:#f1f5f9;margin:0;padding:12px;display:flex;justify-content:center}
+  .app-container{width:100%;max-width:460px;display:flex;flex-direction:column;gap:10px;transition:max-width .2s ease}
+  .app-container.wide{max-width:860px}
+  .demo-banner{background:linear-gradient(135deg,#0f172a,#1e293b);border:1px solid #38bdf8;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}
+  .demo-banner h1{margin:0;font-size:15px;color:#38bdf8;letter-spacing:.4px}
+  .demo-banner p{margin:0;font-size:12px;color:#cbd5e1;line-height:1.4}
+  esp-web-install-button button{background:#16a34a;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(22,163,74,.35)}
+  esp-web-install-button button:hover{background:#15803d}
   .header{background:#161b26;border-radius:12px;padding:12px;box-shadow:0 4px 10px rgba(0,0,0,.4);border:1px solid #242d3d}
-  .h-title{font-size:15px;font-weight:bold;letter-spacing:1px;color:#38bdf8;text-transform:uppercase;margin:0 0 6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
-  .h-status{font-size:12px;color:#94a3b8;display:flex;justify-content:space-between}
-  .w-btn{flex:0 0 auto;padding:4px 9px;font-size:11px;border-radius:6px;background:#242d3d;color:#cbd5e1;border:1px solid #334155;cursor:pointer}
+  .h-title{font-size:15px;font-weight:700;letter-spacing:.8px;color:#38bdf8;text-transform:uppercase;margin:0 0 6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .h-status{font-size:12px;color:#94a3b8;display:flex;justify-content:space-between;gap:8px}
+  .w-btn{flex:0 0 auto;padding:4px 9px;font-size:11px;border-radius:6px;background:#242d3d;color:#cbd5e1;border:1px solid #334155;cursor:pointer;font-weight:600}
+  .w-btn.active{background:#0284c7;color:#fff;border-color:#38bdf8}
+  .tab-bar{display:flex;gap:8px}
+  .tab-btn{flex:1;padding:10px;font-size:13px;font-weight:700;border-radius:10px;background:#161b26;color:#94a3b8;border:1px solid #242d3d;cursor:pointer;text-transform:uppercase;letter-spacing:.6px}
+  .tab-btn.active{background:#0284c7;color:#fff;border-color:#38bdf8}
   .card{background:#161b26;border-radius:12px;padding:12px;box-shadow:0 4px 10px rgba(0,0,0,.4);border:1px solid #242d3d}
-  h2{margin:0 0 10px 0;font-size:13px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;font-weight:bold;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:6px}
+  h2{margin:0 0 10px 0;font-size:13px;color:#94a3b8;text-transform:uppercase;letter-spacing:.9px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .nh-title{font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.6px;font-weight:700;margin:8px 0 6px 0}
   .row{display:flex;gap:8px;justify-content:center;align-items:center;margin-bottom:8px}
-  button{flex:1;padding:11px;font-size:14px;font-weight:bold;border:none;border-radius:8px;color:#fff;background:#242d3d;cursor:pointer;user-select:none;transition:opacity 0.15s}
+  button{flex:1;padding:10px;font-size:13px;font-weight:700;border:none;border-radius:8px;color:#fff;background:#242d3d;cursor:pointer;user-select:none;transition:opacity .15s,background .15s}
   button:disabled{background:#1e293b;color:#64748b;cursor:not-allowed}
-  button:active{opacity:.8}
+  button:active{opacity:.82}
   .green{background:#16a34a}.red{background:#dc2626}.blue{background:#2563eb}.amber{background:#d97706}.cyan{background:#0284c7}.muted{background:#475569}
   input[type=range]{width:100%;margin:6px 0}
-  input[type=number],input[type=text],input[type=password],textarea,select{width:100%;box-sizing:border-box;padding:8px;font-size:14px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;margin-bottom:6px}
+  input[type=number],input[type=text],input[type=password],textarea,select{width:100%;padding:8px;font-size:13px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;margin-bottom:6px}
   .bgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .app-container.wide .bgrid{grid-template-columns:repeat(4,1fr)}
-  .bcell{background:#0f172a;padding:8px 10px;border-radius:8px;border:1px solid #242d3d}
+  .bcell{background:#0f172a;padding:8px 10px;border-radius:8px;border:1px solid #242d3d;transition:border-color .2s,box-shadow .2s}
+  .bcell.at-pos{border-color:#22c55e;box-shadow:0 0 12px rgba(34,197,94,.35);background:#0d1f16}
   .bhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;gap:4px}
-  .bfreq{color:#fbbf24;font-weight:bold;font-size:12px}
+  .bfreq{color:#fbbf24;font-weight:700;font-size:11px}
+  .at-badge{background:#16a34a;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px;font-weight:700;letter-spacing:.4px}
   .bcell small{display:block;color:#94a3b8;margin-bottom:6px;font-size:11px}
-  label{font-size:11px;color:#cbd5e1;display:block;text-align:left;margin-top:4px}
+  .bt-box{background:#0f172a;border:1px solid #242d3d;border-radius:8px;padding:10px;margin-bottom:8px}
+  label{font-size:11px;color:#cbd5e1;display:block;margin-top:4px}
   details{border-top:1px solid #242d3d;padding-top:8px;margin-top:4px}
   details:first-child{border-top:none;padding-top:0;margin-top:0}
-  details summary{cursor:pointer;font-size:12px;font-weight:bold;color:#cbd5e1;text-transform:uppercase;letter-spacing:1px;list-style:none;display:flex;justify-content:space-between;align-items:center;padding:4px 0}
+  details summary{cursor:pointer;font-size:12px;font-weight:700;color:#cbd5e1;text-transform:uppercase;letter-spacing:.8px;list-style:none;display:flex;justify-content:space-between;align-items:center;padding:4px 0}
   details summary::after{content:'\25be';font-size:14px;color:#94a3b8}
   details[open] summary::after{content:'\25b4'}
-  .wbadge{font-size:10px;padding:2px 6px;border-radius:4px;font-weight:bold}
+  .wbadge{font-size:10px;padding:2px 6px;border-radius:4px;font-weight:700}
   .wbadge-ok{background:#14532d;color:#4ade80}
   .wbadge-empty{background:#1e293b;color:#64748b}
-  .footer{text-align:center;font-size:11px;color:#64748b;padding:4px 0 8px 0}
+  .cyd-wrap{display:none;justify-content:center;padding:8px 0}
+  .cyd-screen{width:240px;height:320px;background:#10141c;border:4px solid #334155;border-radius:10px;padding:4px;display:flex;flex-direction:column;gap:4px;box-shadow:0 8px 24px rgba(0,0,0,.6);font-family:monospace}
+  .cyd-top{background:#08101c;padding:3px 6px;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#94a3b8}
+  .cyd-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;flex:1}
+  .cyd-tile{background:#1e3a5f;border:1px solid #475569;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;color:#fff;cursor:pointer;padding:2px}
+  .cyd-tile.empty{background:#1f2937;color:#9ca3af}
+  .cyd-tile.at{background:#047857;border-color:#4ade80;box-shadow:0 0 6px rgba(74,222,128,.5)}
+  .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0f172a;border:1px solid #38bdf8;color:#f1f5f9;padding:8px 16px;border-radius:8px;font-size:12px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
+  .toast.show{opacity:1}
+  .footer{text-align:center;font-size:11px;color:#64748b;padding:4px 0 10px 0}
 </style>
-<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 </head>
 <body>
 <div class="app-container" id="appRoot">
 
+  <!-- Interactive Demo Banner + One-Click ESP Web Tools Flasher -->
   <div class="demo-banner">
-  <div style="text-align:center;margin:2px 0 4px 0">
+    <h1>MagLoopControl v1.2.0 &mdash; Interactive Preview &amp; USB Flasher</h1>
+    <p>Try the simulated CYD &amp; web console below, or flash firmware <b>v1.2.0</b> directly to your ESP32-2432S028 over USB (Chrome / Edge).</p>
     <esp-web-install-button manifest="./manifest.json">
-      <button slot="activate" class="cyan" style="width:100%;padding:10px;font-size:13px">
-        &#x26A1; Flash MagLoopControl v1.1.4 to CYD (USB)
-      </button>
-      <span slot="unsupported" style="font-size:11px;color:#94a3b8">
-        Use Chrome or Edge on desktop to flash directly over USB.
-      </span>
-      <span slot="not-allowed" style="font-size:11px;color:#f87171">
-        USB flashing requires HTTPS (GitHub Pages).
-      </span>
+      <button slot="activate">Flash MagLoopControl v1.2.0 to CYD (USB)</button>
     </esp-web-install-button>
   </div>
-    <b>INTERACTIVE SIMULATOR (NO HARDWARE REQUIRED)</b><br>
-    Running a simulated ESP32-2432S028 (CYD) + DM422C + NanoVNA V2.2 in your browser.
-  </div>
 
-  <!-- Header Section -->
+  <!-- Header -->
   <div class="header">
     <div class="h-title">
-      <span>MagLoop Console <small id="fwHead" style="font-size:10px;color:#64748b;font-weight:normal">v1.1.4</small></span>
-      <span style="display:flex;align-items:center;gap:8px">
-        <span id="st-pos" style="color:#f1f5f9">Pos: -- st</span>
+      <span>MagLoop Console <small style="font-size:10px;color:#64748b;font-weight:400">v1.2.0</small></span>
+      <span style="display:flex;align-items:center;gap:6px">
+        <span id="st-pos" style="color:#f1f5f9;font-size:13px">Pos: -7010 st</span>
+        <button class="w-btn" id="cydBtn" onclick="toggleCyd()">CYD 240&times;320</button>
         <button class="w-btn" id="widthBtn" onclick="toggleWidth()">WIDE</button>
       </span>
     </div>
     <div class="h-status">
-      <span id="st-net">Demo Mode (Local)</span>
+      <span id="st-net">SIMULATOR MODE</span>
       <span id="st-mode">ANTENNA</span>
       <span id="st-en">FREE</span>
     </div>
   </div>
 
-  <!-- 1. Jog (Hold) & Micro-Nudge Section -->
-  <div class="card">
-    <h2>Jog (Hold) &amp; Micro-Nudge</h2>
-    <div class="row">
-      <button id="jfwd" class="blue" onpointerdown="startSimJog(1)" onpointerup="stopSim()" onpointerleave="stopSim()">Freq-</button>
-      <button id="jbwd" class="blue" onpointerdown="startSimJog(-1)" onpointerup="stopSim()" onpointerleave="stopSim()">Freq+</button>
-    </div>
-    <div class="row">
-      <button id="btnNudgeMB" onclick="nudge(-2)" oncontextmenu="editNudge(2); return false;">-200</button>
-      <button id="btnNudgeMA" onclick="nudge(-1)" oncontextmenu="editNudge(1); return false;">-50</button>
-      <button id="btnNudgePA" onclick="nudge(1)"  oncontextmenu="editNudge(1); return false;">+50</button>
-      <button id="btnNudgePB" onclick="nudge(2)"  oncontextmenu="editNudge(2); return false;">+200</button>
-    </div>
-    <div style="font-size:11px;color:#64748b;margin-bottom:6px;text-align:center">Hold or right-click any nudge button to edit both +/- steps together</div>
-    <input type="range" id="js" min="1" max="100" value="50" oninput="spd('jog',this.value)">
-    <div class="row" style="margin:0;font-size:12px;color:#cbd5e1;justify-content:space-between">
-      <span>Jog Speed</span><span id="jsv">50%</span>
-    </div>
-  </div>
-
-  <!-- 2. Band Presets Section (8 Editable Slots) -->
-  <div class="card">
-    <h2>Band Presets</h2>
-    <div class="bgrid" id="bgrid"></div>
-  </div>
-
-  <!-- 3. Calibration Curve Section -->
-  <div class="card">
-    <h2>Calibration Curve &amp; Predictor</h2>
-    <div class="row" style="margin-bottom:6px">
-      <select id="fitMode" onchange="drawCal()" style="flex:1;margin:0">
-        <option value="poly">Polynomial Fit (deg 2-3)</option>
-        <option value="invf2">Physics Fit (step vs 1/f&sup2;)</option>
-      </select>
-      <span id="r2Badge" style="flex:1;font-size:12px;color:#38bdf8;font-weight:bold;text-align:right">Need &ge;2 bands</span>
-    </div>
-    <svg id="calSvg" viewBox="0 0 360 200" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d"></svg>
-    <div id="resList" style="font-size:10px;color:#94a3b8;text-align:left;margin-top:6px;line-height:1.4"></div>
-    <div class="row" style="margin-top:10px">
-      <input type="number" step="0.001" id="predFreq" placeholder="Target MHz (e.g. 18.100)" style="flex:2;margin:0" oninput="updatePred()">
-      <button class="amber" style="flex:1" onclick="goPred()">GO</button>
-    </div>
-    <div id="predOut" style="font-size:12px;color:#fbbf24;margin-top:4px;font-weight:bold;text-align:left">Predicted: -- steps</div>
-  </div>
-
-  <!-- Collapsible Less-Used Tools & Settings -->
-  <div class="card" style="display:flex;flex-direction:column;gap:4px">
-
-    <details>
-      <summary>Continuous Run</summary>
-      <div style="padding-top:8px">
-        <div class="row">
-          <button id="cfwd" class="green" onclick="startSimCont(1)">Freq-</button>
-          <button id="cbwd" class="blue" onclick="startSimCont(-1)">Freq+</button>
-          <button class="red" onclick="stopSim()">STOP</button>
-        </div>
-        <input type="range" id="cs" min="1" max="100" value="75" oninput="spd('cont',this.value)">
-        <div class="row" style="margin:0;font-size:12px;color:#cbd5e1;justify-content:space-between">
-          <span>Continuous Speed</span><span id="csv">75%</span>
-        </div>
+  <!-- Optional CYD 2.8" Touchscreen Preview -->
+  <div class="cyd-wrap" id="cydWrap">
+    <div class="cyd-screen">
+      <div class="cyd-top">
+        <span>192.168.1.42</span>
+        <span style="background:#b45309;color:#fff;padding:1px 4px;border-radius:3px">ANT</span>
+        <span id="cydLock" style="color:#4ade80">FREE</span>
       </div>
-    </details>
-
-    <details>
-      <summary>Angle Move &amp; Shaft Lock</summary>
-      <div style="padding-top:8px">
-        <div class="row" style="margin-bottom:8px">
-          <input type="number" id="ang" value="90" min="1" max="3600" style="margin:0;flex:1">
-          <button id="afwd" class="amber" style="flex:1" onclick="simAng(1)">Freq-</button>
-          <button id="abwd" class="amber" style="flex:1" onclick="simAng(-1)">Freq+</button>
-        </div>
-        <button id="enBtn" class="green" style="width:100%" onclick="toggleSimEn()">ENGAGE SHAFT</button>
+      <div style="font-size:10px;color:#fde047;padding:2px 4px" id="cydPos">Pos: -7010 st</div>
+      <div class="cyd-grid" id="cydGrid"></div>
+      <div style="display:flex;gap:3px">
+        <button style="padding:5px;font-size:10px" onclick="nudge(-2)">-200st</button>
+        <button style="padding:5px;font-size:10px" onclick="nudge(-1)">-50st</button>
+        <button style="padding:5px;font-size:10px" onclick="nudge(1)">+50st</button>
+        <button style="padding:5px;font-size:10px" onclick="nudge(2)">+200st</button>
       </div>
-    </details>
+    </div>
+  </div>
 
-    <details open>
-      <summary>NanoVNA Auto-Tune (Simulated Demo)</summary>
-      <div style="padding-top:8px">
-        <div class="row" style="justify-content:space-between;margin-bottom:6px">
-          <span style="font-size:11px;color:#94a3b8">8-Band CW SOL Cal</span>
-          <span id="vnaCalBadge" style="font-size:11px;color:#4ade80;font-weight:bold">Sim Cal 8/8 OK</span>
+  <!-- Main Tabs -->
+  <div class="tab-bar">
+    <button id="tabCtrl" class="tab-btn active" onclick="switchTab('ctrl')">Control</button>
+    <button id="tabBand" class="tab-btn" onclick="switchTab('band')">Band Tuning</button>
+  </div>
+
+  <!-- CONTROL TAB -->
+  <div id="paneCtrl" style="display:flex;flex-direction:column;gap:10px">
+
+    <!-- 1. Jog & Micro-Nudge -->
+    <div class="card">
+      <h2>Jog (Hold) &amp; Micro-Nudge <span style="text-transform:none;font-size:11px;color:#fbbf24;font-weight:400">(Not kHz/MHz)</span></h2>
+      <div class="row">
+        <button class="blue" onpointerdown="startSimJog(1)" onpointerup="stopSimMove()" onpointerleave="stopSimMove()">Freq-</button>
+        <button class="blue" onpointerdown="startSimJog(-1)" onpointerup="stopSimMove()" onpointerleave="stopSimMove()">Freq+</button>
+      </div>
+      <div class="nh-title">Micro-Nudge &mdash; Motor Steps <span style="text-transform:none;color:#64748b;font-weight:400">(Not kHz/MHz)</span></div>
+      <div class="row">
+        <button id="btnNudgeMB" onclick="nudge(-2)">-200 st</button>
+        <button id="btnNudgeMA" onclick="nudge(-1)">-50 st</button>
+        <button id="btnNudgePA" onclick="nudge(1)">+50 st</button>
+        <button id="btnNudgePB" onclick="nudge(2)">+200 st</button>
+      </div>
+      <input type="range" id="js" min="1" max="100" value="50" oninput="document.getElementById('jsv').innerText=this.value+'%'">
+      <div class="row" style="margin:0;font-size:12px;color:#cbd5e1;justify-content:space-between">
+        <span>Jog Speed</span><span id="jsv">50%</span>
+      </div>
+    </div>
+
+    <!-- 2. Band Presets -->
+    <div class="card">
+      <h2>Band Presets <span id="tolLbl" style="font-size:10px;color:#4ade80;text-transform:none;font-weight:400">AT POS &plusmn;10 st</span></h2>
+      <div class="bgrid" id="bgrid"></div>
+    </div>
+
+    <!-- 3. Calibration Curve (Physics Fit Default) -->
+    <div class="card">
+      <h2>Calibration Curve &amp; Predictor</h2>
+      <div class="row" style="margin-bottom:6px">
+        <select id="fitMode" onchange="drawCal()" style="flex:1;margin:0">
+          <option value="invf2" selected>Physics Fit (step vs 1/f&sup2;)</option>
+          <option value="poly">Polynomial Fit (deg 2-3)</option>
+        </select>
+        <span id="r2Badge" style="flex:1;font-size:12px;color:#38bdf8;font-weight:700;text-align:right">Need &ge;2 bands</span>
+      </div>
+      <svg id="calSvg" viewBox="0 0 360 190" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d"></svg>
+      <div id="resList" style="font-size:10px;color:#94a3b8;margin-top:6px;line-height:1.4"></div>
+      <div class="row" style="margin-top:10px">
+        <input type="number" step="0.001" id="predFreq" placeholder="Target MHz (e.g. 14.250)" style="flex:2;margin:0" oninput="updatePred()">
+        <button class="amber" style="flex:1" onclick="goPred()">GO</button>
+      </div>
+      <div id="predOut" style="font-size:12px;color:#fbbf24;margin-top:4px;font-weight:700">Predicted: -- steps</div>
+    </div>
+
+    <!-- Collapsible Tools & Settings -->
+    <div class="card" style="display:flex;flex-direction:column;gap:4px">
+      <details>
+        <summary>Continuous Run</summary>
+        <div style="padding-top:8px">
+          <div class="row">
+            <button class="green" onclick="startSimJog(2)">Freq-</button>
+            <button class="blue" onclick="startSimJog(-2)">Freq+</button>
+            <button class="red" onclick="stopSimMove()">STOP</button>
+          </div>
+          <input type="range" id="cs" min="1" max="100" value="75" oninput="document.getElementById('csv').innerText=this.value+'%'">
+          <div class="row" style="margin:0;font-size:12px;color:#cbd5e1;justify-content:space-between">
+            <span>Continuous Speed</span><span id="csv">75%</span>
+          </div>
         </div>
-        <div class="row">
-          <button id="vnaBtn" class="cyan" onclick="connectVNA()">CONNECT VNA</button>
-          <button id="vnaReadBtn" class="green" onclick="readVnaSelected()" disabled>READ S11</button>
+      </details>
+
+      <details>
+        <summary>Angle Move &amp; Shaft Lock</summary>
+        <div style="padding-top:8px">
+          <div class="row">
+            <input type="number" id="ang" value="90" min="1" max="3600" style="margin:0;flex:1">
+            <button class="amber" style="flex:1" onclick="moveSteps(Math.round((+ang.value/360)*1600))">Freq-</button>
+            <button class="amber" style="flex:1" onclick="moveSteps(-Math.round((+ang.value/360)*1600))">Freq+</button>
+          </div>
+          <button id="enBtn" class="green" style="width:100%" onclick="toggleLock()">ENGAGE SHAFT</button>
         </div>
+      </details>
+
+      <details>
+        <summary>NanoVNA Auto-Tune (Simulated Web Serial)</summary>
+        <div style="padding-top:8px">
+          <div class="row">
+            <button id="vnaBtn" class="cyan" onclick="connectSimVna()">CONNECT VNA</button>
+            <button id="scanBtn" class="amber" onclick="runMainSimScan()" disabled>AUTO-SCAN</button>
+          </div>
+          <div class="row">
+            <div style="flex:1"><label>Target Band</label><select id="scSlot" style="margin:0"></select></div>
+          </div>
+          <div id="vnaStatus" style="font-size:11px;color:#94a3b8;margin-top:6px">Click Connect VNA to simulate an SWR dip sweep on any band (including 10m / 28 MHz).</div>
+          <svg id="scanSvg" viewBox="0 0 360 140" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d;margin-top:8px;display:none"></svg>
+        </div>
+      </details>
+
+      <details>
+        <summary>Tuning, Soft Limits, Mode &amp; Home</summary>
+        <div style="padding-top:8px">
+          <div class="row">
+            <button class="cyan" onclick="toast('Mode toggled (simulated)')">Mode: Antenna</button>
+            <button class="red" onclick="curPos=0;syncUI();toast('ZERO HOME set (0 st)')">ZERO HOME</button>
+          </div>
+          <label>At-Position Highlight Tolerance (&plusmn; steps)</label>
+          <input type="number" id="tolIn" value="10" min="0" max="500" oninput="atPosTol=Math.max(0,+this.value||0);syncUI()">
+          <label>Steps per Revolution</label><input type="number" value="1600">
+          <label>Anti-Backlash Overshoot (steps)</label><input type="number" value="40">
+        </div>
+      </details>
+
+      <details>
+        <summary>Wi-Fi Settings</summary>
+        <div style="padding-top:8px">
+          <label style="display:flex;justify-content:space-between"><span>Network 1</span><span class="wbadge wbadge-ok">Saved</span></label>
+          <div class="row"><input type="text" value="Shack-WiFi"><input type="password" placeholder="Leave blank to keep"></div>
+          <label style="display:flex;justify-content:space-between"><span>Network 2</span><span class="wbadge wbadge-empty">Empty</span></label>
+          <div class="row"><input type="text" placeholder="SSID 2"><input type="password" placeholder="Password"></div>
+          <button class="amber" style="width:100%" onclick="toast('Wi-Fi saved (simulated)')">SAVE &amp; REBOOT</button>
+        </div>
+      </details>
+
+      <details>
+        <summary>Backup / Restore (JSON)</summary>
+        <div style="padding-top:8px">
+          <div class="row">
+            <button class="blue" onclick="exportSim()">EXPORT</button>
+            <button class="green" onclick="toast('JSON import is active on the ESP32')">IMPORT</button>
+          </div>
+          <textarea id="jbox" rows="3" placeholder="JSON backup preview..."></textarea>
+        </div>
+      </details>
+
+      <details>
+        <summary>Firmware Update (OTA)</summary>
+        <div style="padding-top:8px">
+          <div style="font-size:11px;color:#94a3b8;margin-bottom:6px">Installed Version: <b style="color:#38bdf8">v1.2.0</b></div>
+          <input type="file" accept=".bin" style="margin-bottom:8px;color:#cbd5e1">
+          <button class="amber" style="width:100%" onclick="toast('Use the USB Flasher button at the top for web flashing')">UPLOAD .BIN (ESP32 ONLY)</button>
+        </div>
+      </details>
+    </div>
+  </div><!-- /paneCtrl -->
+
+  <!-- BAND TUNING TAB -->
+  <div id="paneBand" style="display:none;flex-direction:column;gap:10px">
+    <div class="card">
+      <h2>2-Point Band Tuning <span style="font-size:10px;color:#38bdf8;text-transform:none;font-weight:400">Web-only</span></h2>
+      <label>Select Band</label>
+      <select id="btBandSel" onchange="renderBandTuning()"></select>
+
+      <div class="bt-box" style="margin-top:6px">
+        <div style="font-size:11px;color:#38bdf8;font-weight:700;margin-bottom:4px">LOW EDGE (Point A)</div>
         <div class="row" style="margin-bottom:4px">
-          <div style="flex:1"><label>Start Step</label><input type="number" id="scStart" value="-7000"></div>
-          <div style="flex:1"><label>End Step</label><input type="number" id="scEnd" value="-6000"></div>
-          <div style="flex:1"><label>Coarse St</label><input type="number" id="scStep" value="50"></div>
+          <div style="flex:1"><label>Freq (MHz)</label><input type="number" step="0.001" id="btLoF" oninput="updateBtCalc()"></div>
+          <div style="flex:1"><label>Steps</label><input type="number" id="btLoS" oninput="updateBtCalc()"></div>
         </div>
-        <div class="row">
-          <div style="flex:1.5"><label>Target Band Slot</label><select id="scSlot" onchange="updateScanRange()" style="margin-bottom:0"></select></div>
-          <button id="scanBtn" class="amber" style="margin-top:16px" onclick="startAutoScan()" disabled>AUTO-SCAN</button>
-          <button id="abortBtn" class="red" style="flex:0.6;margin-top:16px;display:none" onclick="scanAbort=true">STOP</button>
+        <div class="row" style="margin:0">
+          <button class="muted" style="padding:7px;font-size:11px" onclick="captureEdge('lo')">CAPTURE CUR</button>
+          <button id="btVnaLoBtn" class="cyan" style="padding:7px;font-size:11px" onclick="vnaTuneEdge('lo')">VNA Tune</button>
+          <button class="green" style="padding:7px;font-size:11px" onclick="saveEdge('lo')">SAVE EDGE</button>
         </div>
-        <div id="vnaStatus" style="font-size:11px;color:#94a3b8;text-align:left;margin-top:4px;line-height:1.4">Click <b>CONNECT VNA</b> then <b>AUTO-SCAN</b> to watch the live simulated SWR dip plot.</div>
-        <svg id="scanSvg" viewBox="0 0 360 150" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d;margin-top:8px;display:none"></svg>
       </div>
-    </details>
 
-    <details>
-      <summary>Tuning, Soft Limits, Mode &amp; Home</summary>
-      <div style="padding-top:8px">
-        <div class="row">
-          <button id="modeBtn" class="amber" onclick="toggleSimMode()">Mode: Antenna (Auto Off)</button>
-          <button class="red" onclick="zeroHomePrompt()">ZERO HOME</button>
-          <button class="red" style="background:#7f1d1d" onclick="resetBandsPrompt()">RESET BANDS</button>
+      <div class="bt-box">
+        <div style="font-size:11px;color:#fbbf24;font-weight:700;margin-bottom:4px">HIGH EDGE (Point B)</div>
+        <div class="row" style="margin-bottom:4px">
+          <div style="flex:1"><label>Freq (MHz)</label><input type="number" step="0.001" id="btHiF" oninput="updateBtCalc()"></div>
+          <div style="flex:1"><label>Steps</label><input type="number" id="btHiS" oninput="updateBtCalc()"></div>
         </div>
-        <label>Steps per Revolution</label><input type="number" id="spr" value="1600">
-        <label>Anti-Backlash Overshoot (steps)</label><input type="number" id="bl" value="40">
-        <label style="display:flex;align-items:center;gap:6px;margin:8px 0">
-          <input type="checkbox" id="limEn" checked style="width:auto;margin:0"> Enable Soft Limits
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;margin:8px 0">
-          <input type="checkbox" id="invDir" checked style="width:auto;margin:0"> Invert Freq Direction (-steps = Freq+)
-        </label>
-        <div class="row">
-          <div style="flex:1"><label>Min Step</label><input type="number" id="limMin" value="-48000"></div>
-          <div style="flex:1"><label>Max Step</label><input type="number" id="limMax" value="0"></div>
+        <div class="row" style="margin:0">
+          <button class="muted" style="padding:7px;font-size:11px" onclick="captureEdge('hi')">CAPTURE CUR</button>
+          <button id="btVnaHiBtn" class="cyan" style="padding:7px;font-size:11px" onclick="vnaTuneEdge('hi')">VNA Tune</button>
+          <button class="green" style="padding:7px;font-size:11px" onclick="saveEdge('hi')">SAVE EDGE</button>
         </div>
-        <button class="green" onclick="saveTuning()" style="width:100%;margin-top:6px">SAVE TUNING</button>
       </div>
-    </details>
 
-    <details>
-      <summary>Wi-Fi Settings</summary>
-      <div style="padding-top:8px">
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Demo only — passwords are never displayed in the real firmware either.</div>
-        <label style="display:flex;justify-content:space-between;align-items:center">
-          <span>Network 1 SSID / Password</span><span class="wbadge wbadge-ok">Saved</span>
-        </label>
-        <div class="row"><input type="text" value="ShackWiFi"><input type="password" placeholder="Leave blank to keep"></div>
-        <label style="display:flex;justify-content:space-between;align-items:center">
-          <span>Network 2 SSID / Password</span><span class="wbadge wbadge-empty">Empty</span>
-        </label>
-        <div class="row"><input type="text" placeholder="SSID 2"><input type="password" placeholder="Leave blank to keep"></div>
-        <button class="amber" onclick="alert('Demo mode: Wi-Fi settings would be saved to ESP32 NVS and rebooted.')" style="width:100%;margin-top:6px">SAVE &amp; REBOOT</button>
+      <div id="btVnaMsg" style="font-size:11px;color:#94a3b8;margin-bottom:6px;min-height:14px"></div>
+      <div id="btRateOut" style="font-size:11px;color:#cbd5e1;margin-bottom:6px">Tuning rate: -- st/kHz &middot; -- Hz/step</div>
+      <svg id="btSvg" viewBox="0 0 360 56" style="width:100%;height:auto;background:#0f172a;border-radius:8px;border:1px solid #242d3d;margin-bottom:8px"></svg>
+
+      <div class="row" style="margin-bottom:4px">
+        <input type="number" step="0.001" id="btTargetF" placeholder="Target MHz (e.g. 7.125)" style="flex:2;margin:0" oninput="updateBtCalc()">
+        <button class="amber" style="flex:1.1" onclick="goToBtFreq()">GO TO FREQ</button>
       </div>
-    </details>
+      <div id="btTargetOut" style="font-size:12px;color:#4ade80;font-weight:700">Target: -- steps</div>
+    </div>
 
-    <details>
-      <summary>Backup / Restore (JSON)</summary>
-      <div style="padding-top:8px">
-        <div class="row">
-          <button class="blue" onclick="exportJson()">EXPORT</button>
-          <button class="green" onclick="importJson()">IMPORT</button>
-        </div>
-        <textarea id="jbox" rows="4" placeholder='Click EXPORT to inspect simulated JSON backup...' style="margin-bottom:0"></textarea>
-      </div>
-    </details>
+    <div class="card" style="opacity:.78">
+      <h2>Transceiver CAT Link <span style="font-size:10px;color:#94a3b8;text-transform:none;font-weight:400">Planned</span></h2>
+      <div style="font-size:11px;color:#94a3b8">Future direct rig frequency tracking (CI-V / CAT over Web Serial).</div>
+    </div>
+  </div><!-- /paneBand -->
 
-    <details>
-      <summary>Firmware Update (OTA)</summary>
-      <div style="padding-top:8px">
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Installed Version: <b style="color:#38bdf8">v1.1.4 (Simulator)</b></div>
-        <button class="amber" style="width:100%" onclick="alert('Demo mode: OTA upload is disabled in the GitHub Pages simulator.')">UPLOAD .BIN</button>
-      </div>
-    </details>
-  </div>
-
-  <!-- Copyright Footer -->
-  <div class="footer">&copy; 2026 G2DJM &middot; MagLoopControl v1.1.4 (Interactive Demo)</div>
-
+  <div class="footer">&copy; 2026 G2DJM &middot; MagLoopControl v1.2.0</div>
 </div>
+<div class="toast" id="toastEl"></div>
 
 <script>
-// Simulated ESP32 state
-let BN = ['40m','30m','20m','17m','15m','12m','10m','6m'];
-let lastFreqs = [7.074, 10.136, 14.074, 18.100, 21.074, 24.915, 28.074, 50.313];
-let lastBands = [-6500, -18400, -34867, null, null, null, null, null];
-// True simulated resonant dip centers (for realistic VNA sweep)
-const trueDips = [-6465, -18380, -34890, -38900, -41200, -43100, -44500, -46800];
+const BN = ['40m','30m','20m','17m','15m','12m','10m','6m'];
+const lastFreqs = [7.074,10.136,14.074,18.100,21.074,24.915,28.074,50.313];
+const trueDips = [-7010,-15200,-24500,-32100,-37400,-41800,-44500,null];
+const lastBands = [-7010,-15200,-24500,-32100,-37400,null,null,null];
+const edges = [
+  { loF:7.074, loS:-7010, hiF:7.200, hiS:-7900 },
+  { loF:10.100, loS:-15100, hiF:10.150, hiS:-15350 },
+  { loF:14.000, loS:-24200, hiF:14.350, hiS:-25600 },
+  { loF:18.068, loS:-32000, hiF:18.168, hiS:-32320 },
+  { loF:21.000, loS:-37200, hiF:21.450, hiS:-38300 },
+  { loF:24.890, loS:null, hiF:24.990, hiS:null },
+  { loF:28.000, loS:null, hiF:29.700, hiS:null },
+  { loF:50.000, loS:null, hiF:52.000, hiS:null }
+];
+let curPos = -7010, atPosTol = 10, motorLocked = false, vnaConnected = false;
+let jogTimer = null, toastTimer = null, fitCoefs = null, fitType = 'invf2', btTargetStep = null, lastPredStep = null;
 
-let curPos = -6500;
-let isAntMode = true;
-let invFreqDir = true;
-let motorEn = false;
-let simMode = 'STOPPED';
-let contSpeed = 75, jogSpeed = 50;
-let nValA = 50, nValB = 200;
-let editIdx = -1;
-let fitCoefs = null, fitType = 'poly', lastPredStep = null;
-let suppressNudgeClick = false;
-let vnaConnected = false, scanAbort = false, isScanning = false, scanPoints = [];
-let moveTimer = null;
-
-function updateHeader() {
-  document.getElementById('st-pos').innerText = `Pos: ${Math.round(curPos)} st`;
-  document.getElementById('st-mode').innerText = isAntMode ? 'ANTENNA' : 'GENERAL';
-  document.getElementById('st-en').innerText = motorEn ? 'LOCKED' : 'FREE';
-  const eb = document.getElementById('enBtn');
-  eb.innerText = motorEn ? 'RELEASE SHAFT' : 'ENGAGE SHAFT';
-  eb.className = motorEn ? 'red' : 'green';
-  const mb = document.getElementById('modeBtn');
-  mb.innerText = isAntMode ? 'Mode: Antenna (Auto Off)' : 'Mode: General';
-  mb.className = isAntMode ? 'amber' : 'cyan';
-  const f = isAntMode ? 'Freq-' : 'FWD', b = isAntMode ? 'Freq+' : 'BWD';
-  ['cfwd','jfwd','afwd'].forEach(id => document.getElementById(id).innerText = f);
-  ['cbwd','jbwd','abwd'].forEach(id => document.getElementById(id).innerText = b);
-  document.getElementById('btnNudgeMA').innerText = `-${nValA}`;
-  document.getElementById('btnNudgePA').innerText = `+${nValA}`;
-  document.getElementById('btnNudgeMB').innerText = `-${nValB}`;
-  document.getElementById('btnNudgePB').innerText = `+${nValB}`;
+function toast(msg){
+  const el = document.getElementById('toastEl');
+  el.innerText = msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove('show'), 2200);
 }
-
-function clampPos(p) {
-  if (document.getElementById('limEn').checked) {
-    const lMin = parseInt(document.getElementById('limMin').value, 10);
-    const lMax = parseInt(document.getElementById('limMax').value, 10);
-    return Math.max(lMin, Math.min(lMax, p));
-  }
-  return p;
+function toggleWidth(){
+  const w = document.getElementById('appRoot').classList.toggle('wide');
+  document.getElementById('widthBtn').innerText = w ? '460px' : 'WIDE';
 }
-
-function stopSim() {
-  if (moveTimer) { clearInterval(moveTimer); moveTimer = null; }
-  simMode = 'STOPPED';
-  if (isAntMode) motorEn = false;
-  updateHeader();
+function toggleCyd(){
+  const w = document.getElementById('cydWrap');
+  const open = w.style.display === 'flex';
+  w.style.display = open ? 'none' : 'flex';
+  document.getElementById('cydBtn').classList.toggle('active', !open);
 }
-
-function startSimCont(dir) {
-  stopSim();
-  motorEn = true;
-  simMode = 'CONTINUOUS';
-  updateHeader();
-  moveTimer = setInterval(() => {
-    curPos = clampPos(curPos + dir * Math.max(5, Math.round(contSpeed * 0.8)));
-    updateHeader();
-    drawCal();
-  }, 60);
+function toggleLock(){
+  motorLocked = !motorLocked;
+  document.getElementById('st-en').innerText = motorLocked ? 'LOCKED' : 'FREE';
+  document.getElementById('cydLock').innerText = motorLocked ? 'LOCKED' : 'FREE';
+  document.getElementById('cydLock').style.color = motorLocked ? '#f87171' : '#4ade80';
+  const b = document.getElementById('enBtn');
+  b.innerText = motorLocked ? 'RELEASE SHAFT' : 'ENGAGE SHAFT';
+  b.className = motorLocked ? 'red' : 'green';
 }
-
-function startSimJog(dir) {
-  stopSim();
-  motorEn = true;
-  simMode = 'JOGGING';
-  updateHeader();
-  moveTimer = setInterval(() => {
-    curPos = clampPos(curPos + dir * Math.max(2, Math.round(jogSpeed * 0.4)));
-    updateHeader();
-    drawCal();
-  }, 60);
+function switchTab(t){
+  const c = t === 'ctrl';
+  document.getElementById('paneCtrl').style.display = c ? 'flex' : 'none';
+  document.getElementById('paneBand').style.display = c ? 'none' : 'flex';
+  document.getElementById('tabCtrl').className = 'tab-btn' + (c ? ' active' : '');
+  document.getElementById('tabBand').className = 'tab-btn' + (!c ? ' active' : '');
+  if(!c) renderBandTuning();
 }
-
-function animateTo(target, cb) {
-  stopSim();
-  target = clampPos(Math.round(target));
-  motorEn = true;
-  simMode = 'GOTO';
-  updateHeader();
-  const dist = Math.abs(target - curPos);
-  if (dist === 0) { stopSim(); if (cb) cb(); return; }
-  const steps = Math.max(1, Math.min(18, Math.ceil(dist / 200)));
-  let i = 0;
-  const startP = curPos;
-  moveTimer = setInterval(() => {
-    i++;
-    curPos = Math.round(startP + (target - startP) * (i / steps));
-    updateHeader();
-    drawCal();
-    if (i >= steps) {
-      curPos = target;
-      stopSim();
-      drawCal();
-      if (cb) cb();
-    }
+function moveSteps(delta){ curPos += delta; syncUI(); }
+function nudge(m){ moveSteps((Math.abs(m)===1?50:200)*Math.sign(m)); }
+function startSimJog(dir){
+  stopSimMove();
+  jogTimer = setInterval(()=>{ curPos += dir*25; syncUI(); }, 80);
+}
+function stopSimMove(){ if(jogTimer){ clearInterval(jogTimer); jogTimer = null; } }
+function animateTo(target, cb){
+  stopSimMove();
+  const start = curPos, diff = target - start;
+  let step = 0, total = 14;
+  const iv = setInterval(()=>{
+    step++;
+    curPos = Math.round(start + diff * (step/total));
+    syncUI();
+    if(step>=total){ clearInterval(iv); if(cb) cb(); }
   }, 25);
 }
 
-function simAng(dir) {
-  const deg = parseFloat(document.getElementById('ang').value) || 90;
-  const spr = parseFloat(document.getElementById('spr').value) || 1600;
-  const delta = Math.round((deg / 360) * spr);
-  animateTo(curPos + dir * delta);
-}
-
-function toggleSimEn() {
-  motorEn = !motorEn;
-  if (!motorEn) stopSim();
-  updateHeader();
-}
-
-function toggleSimMode() {
-  isAntMode = !isAntMode;
-  if (isAntMode && simMode === 'STOPPED') motorEn = false;
-  updateHeader();
-}
-
-function spd(t, v) {
-  if (t === 'cont') { contSpeed = parseInt(v, 10); document.getElementById('csv').innerText = v + '%'; }
-  else { jogSpeed = parseInt(v, 10); document.getElementById('jsv').innerText = v + '%'; }
-}
-
-function setVnaMsg(msg, color = '#94a3b8') {
-  const el = document.getElementById('vnaStatus');
-  if (el) { el.innerHTML = msg; el.style.color = color; }
-}
-
-function refreshSlotSelect() {
-  const sel = document.getElementById('scSlot');
-  if (!sel) return;
-  const prev = sel.value;
-  sel.innerHTML = BN.map((n, i) => `<option value="${i}">${n} (${Number(lastFreqs[i]).toFixed(3)} MHz)</option>`).join('');
-  if (prev !== '' && parseInt(prev, 10) < BN.length) sel.value = prev;
-}
-
-function connectVNA() {
-  vnaConnected = true;
-  document.getElementById('vnaBtn').innerText = 'SIM VNA OK';
-  document.getElementById('vnaBtn').className = 'green';
-  document.getElementById('vnaReadBtn').disabled = false;
-  document.getElementById('scanBtn').disabled = false;
-  setVnaMsg('Simulated NanoVNA V2.2 connected. Ready to sweep.', '#4ade80');
-}
-
-function simReadMetric(idx, pos) {
-  const dip = trueDips[idx];
-  const dist = Math.abs(pos - dip);
-  // Sharp magnetic-loop resonance curve (Q factor dip to ~1.12 SWR)
-  const swr = 1.12 + Math.min(8.5, (dist * dist) / 3800) + (Math.random() * 0.04);
-  const mag = (swr - 1) / (swr + 1);
-  const db = 20 * Math.log10(Math.max(1e-4, mag));
-  return { fMHz: lastFreqs[idx], db, swr, cal: true };
-}
-
-function readVnaSelected() {
-  if (!vnaConnected) return;
-  const idx = parseInt(document.getElementById('scSlot').value, 10);
-  const m = simReadMetric(idx, curPos);
-  setVnaMsg(`${BN[idx]} (${m.fMHz.toFixed(3)} MHz): CAL |S11| ${m.db.toFixed(2)} dB (VSWR ${m.swr.toFixed(2)})`, '#38bdf8');
-}
-
-function drawScanPlot(pts, start, end, bestStep, bestSwr, freqMHz) {
-  const svg = document.getElementById('scanSvg');
-  if (!svg || pts.length === 0) return;
-  svg.style.display = 'block';
-
-  const padL = 40, padR = 12, padT = 18, padB = 24;
-  const W = 360 - padL - padR, H = 150 - padT - padB;
-  const sMin = Math.min(start, end);
-  const sMax = Math.max(start, end);
-  const maxSwr = Math.min(10, Math.max(2.5, Math.ceil(Math.max(...pts.map(p => p.swr)))));
-  const minSwr = 1.0;
-
-  const mapX = s => padL + ((s - sMin) / Math.max(1, sMax - sMin)) * W;
-  const mapY = v => padT + H - ((Math.min(maxSwr, Math.max(minSwr, v)) - minSwr) / (maxSwr - minSwr)) * H;
-
-  let out = '';
-  out += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT+H}" stroke="#242d3d"/>`;
-  out += `<line x1="${padL}" y1="${padT+H}" x2="${padL+W}" y2="${padT+H}" stroke="#242d3d"/>`;
-  out += `<text x="${padL-4}" y="${padT+8}" text-anchor="end" fill="#64748b" font-size="9">${maxSwr.toFixed(1)}</text>`;
-  out += `<text x="${padL-4}" y="${padT+H}" text-anchor="end" fill="#64748b" font-size="9">1.0</text>`;
-  out += `<text x="${padL}" y="${padT+H+14}" text-anchor="start" fill="#64748b" font-size="9">${sMin}</text>`;
-  out += `<text x="${padL+W}" y="${padT+H+14}" text-anchor="end" fill="#64748b" font-size="9">${sMax} st</text>`;
-  out += `<text x="${padL+W/2}" y="12" text-anchor="middle" fill="#cbd5e1" font-size="10">SWR vs Step @ ${Number(freqMHz).toFixed(3)} MHz</text>`;
-
-  const y15 = mapY(1.5).toFixed(1);
-  out += `<line x1="${padL}" y1="${y15}" x2="${padL+W}" y2="${y15}" stroke="#16a34a" stroke-dasharray="3,3" stroke-width="1" opacity="0.5"/>`;
-
-  const sorted = [...pts].sort((a, b) => a.pos - b.pos);
-  let d = '';
-  sorted.forEach((p, i) => { d += `${i === 0 ? 'M' : 'L'}${mapX(p.pos).toFixed(1)},${mapY(p.swr).toFixed(1)} `; });
-  out += `<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="1.8"/>`;
-
-  pts.forEach(p => {
-    out += `<circle cx="${mapX(p.pos).toFixed(1)}" cy="${mapY(p.swr).toFixed(1)}" r="${p.fine ? 2.5 : 2.2}" fill="${p.fine ? '#fbbf24' : '#38bdf8'}"/>`;
-  });
-
-  if (bestStep !== null) {
-    const bx = mapX(bestStep).toFixed(1), by = mapY(bestSwr).toFixed(1);
-    out += `<line x1="${bx}" y1="${padT}" x2="${bx}" y2="${padT+H}" stroke="#4ade80" stroke-dasharray="2,2" stroke-width="1"/>`;
-    out += `<circle cx="${bx}" cy="${by}" r="4.5" fill="#4ade80" stroke="#0f172a" stroke-width="1"/>`;
-  }
-  svg.innerHTML = out;
-}
-
-function updateScanRange() {
-  const sel = document.getElementById('scSlot');
-  if (!sel) return;
-  const idx = parseInt(sel.value, 10);
-  const fMHz = Number(lastFreqs[idx]);
-  let center = (lastBands[idx] !== null) ? Number(lastBands[idx]) : (fitCoefs ? Math.round(evalFit(fMHz)) : trueDips[idx]);
-  let start = center - 500, end = center + 500;
-  if (document.getElementById('limEn').checked) {
-    const lMin = parseInt(document.getElementById('limMin').value, 10);
-    const lMax = parseInt(document.getElementById('limMax').value, 10);
-    start = Math.max(lMin, start);
-    end = Math.min(lMax, end);
-  }
-  document.getElementById('scStart').value = start;
-  document.getElementById('scEnd').value = end;
-}
-
-function moveAndWaitSim(pos) {
-  return new Promise(resolve => animateTo(pos, () => setTimeout(resolve, 45)));
-}
-
-async function startAutoScan() {
-  if (!vnaConnected) return;
-  const idx = parseInt(document.getElementById('scSlot').value, 10);
-  const fMHz = Number(lastFreqs[idx]);
-  const step = Math.max(10, parseInt(document.getElementById('scStep').value, 10) || 50);
-
-  updateScanRange();
-  let start = parseInt(document.getElementById('scStart').value, 10);
-  let end = parseInt(document.getElementById('scEnd').value, 10);
-  if (start > end) { const t = start; start = end; end = t; }
-
-  scanPoints = [];
-  isScanning = true; scanAbort = false;
-  document.getElementById('scanBtn').disabled = true;
-  document.getElementById('vnaReadBtn').disabled = true;
-  document.getElementById('abortBtn').style.display = 'block';
-
-  let bestStep = start, bestDb = 999, bestSwr = 99.9;
-  for (let pos = start; pos <= end; pos += step) {
-    if (scanAbort) { setVnaMsg('Scan aborted.', '#fbbf24'); break; }
-    await moveAndWaitSim(pos);
-    const m = simReadMetric(idx, pos);
-    scanPoints.push({ pos, swr: m.swr, fine: false });
-    if (m.db < bestDb) { bestDb = m.db; bestSwr = m.swr; bestStep = pos; }
-    drawScanPlot(scanPoints, start, end, bestStep, bestSwr, fMHz);
-    setVnaMsg(`Coarse ${BN[idx]}: pos ${pos} | ${m.db.toFixed(1)} dB (VSWR ${m.swr.toFixed(2)}) | best ${bestSwr.toFixed(2)} @ ${bestStep}`, '#38bdf8');
-  }
-
-  if (!scanAbort) {
-    const fStart = Math.max(start, bestStep - step);
-    const fEnd = Math.min(end, bestStep + step);
-    const fInc = Math.max(5, Math.round(step / 5));
-    for (let pos = fStart; pos <= fEnd; pos += fInc) {
-      if (scanAbort) { setVnaMsg('Scan aborted.', '#fbbf24'); break; }
-      await moveAndWaitSim(pos);
-      const m = simReadMetric(idx, pos);
-      scanPoints.push({ pos, swr: m.swr, fine: true });
-      if (m.db < bestDb) { bestDb = m.db; bestSwr = m.swr; bestStep = pos; }
-      drawScanPlot(scanPoints, start, end, bestStep, bestSwr, fMHz);
-      setVnaMsg(`Fine ${BN[idx]}: pos ${pos} | ${m.db.toFixed(1)} dB (VSWR ${m.swr.toFixed(2)})`, '#fbbf24');
-    }
-  }
-
-  if (!scanAbort) {
-    await moveAndWaitSim(bestStep);
-    lastBands[idx] = bestStep;
-    renderBands();
-    drawCal();
-    setVnaMsg(`Saved ${BN[idx]}: ${bestStep} st (${bestDb.toFixed(1)} dB, VSWR ${bestSwr.toFixed(2)})`, '#4ade80');
-  }
-
-  isScanning = false;
-  document.getElementById('scanBtn').disabled = false;
-  document.getElementById('vnaReadBtn').disabled = false;
-  document.getElementById('abortBtn').style.display = 'none';
-}
-
-function applyWidth(isWide) {
-  const root = document.getElementById('appRoot');
-  const btn = document.getElementById('widthBtn');
-  if (isWide) { root.classList.add('wide'); btn.innerText = '440px'; }
-  else { root.classList.remove('wide'); btn.innerText = 'WIDE'; }
-}
-function toggleWidth() { applyWidth(!document.getElementById('appRoot').classList.contains('wide')); }
-
-function renderBands() {
-  let h = '';
-  BN.forEach((n, i) => {
+function renderBands(){
+  let h = '', ch = '';
+  BN.forEach((n,i)=>{
     const v = lastBands[i], f = lastFreqs[i];
-    if (editIdx === i) {
-      h += `<div class="bcell" style="border-color:#fbbf24">
-        <div class="bhead"><b>EDIT</b><span class="bfreq">@ ${curPos} st</span></div>
-        <input type="text" maxlength="10" id="en${i}" value="${n}" style="text-align:center;margin-bottom:4px;padding:6px;font-size:13px">
-        <input type="number" step="0.001" id="ef${i}" value="${Number(f).toFixed(3)}" style="text-align:center;margin-bottom:6px;padding:6px;font-size:13px">
-        <div class="row" style="margin:0">
-          <button class="green" style="padding:6px;font-size:12px" onclick="confirmSave(${i})">SAVE</button>
-          <button class="muted" style="padding:6px;font-size:12px" onclick="editIdx=-1;renderBands()">X</button>
-        </div></div>`;
-    } else {
-      h += `<div class="bcell">
-        <div class="bhead"><b>${n}</b><span class="bfreq">${v === null ? '--' : Number(f).toFixed(3) + ' MHz'}</span></div>
-        <small>${v === null ? 'not set' : v + ' steps'}</small>
-        <div class="row" style="margin:0">
-          <button class="blue" style="flex:2;padding:8px;font-size:13px" onclick="if(lastBands[${i}]!==null) animateTo(lastBands[${i}])">${v === null ? '--' : 'GO'}</button>
-          <button class="muted" style="flex:1;padding:8px;font-size:13px" onclick="editIdx=${i};renderBands()">SET</button>
-        </div></div>`;
-    }
+    const at = v !== null && Math.abs(curPos - v) <= atPosTol;
+    h += `<div class="bcell${at?' at-pos':''}">
+      <div class="bhead"><b>${n}${at?' <span class="at-badge">AT POS</span>':''}</b><span class="bfreq">${v===null?'--':f.toFixed(3)+' MHz'}</span></div>
+      <small>${v===null?'not set':v+' steps'}</small>
+      <div class="row" style="margin:0">
+        <button class="${at?'green':'blue'}" style="flex:2;padding:7px;font-size:12px" onclick="if(${v!==null})animateTo(${v})">${v===null?'--':(at?'AT POS':'GO')}</button>
+        <button class="muted" style="flex:1;padding:7px;font-size:12px" onclick="lastBands[${i}]=curPos;syncUI();toast('${n} saved: '+curPos+' st')">SET</button>
+      </div></div>`;
+    ch += `<div class="cyd-tile${at?' at':(v===null?' empty':'')}" onclick="if(${v!==null})animateTo(${v})"><b>${n}${at?' *':''}</b><span style="font-size:9px">${v===null?'not set':f.toFixed(3)+(at?' AT':' MHz')}</span></div>`;
   });
   document.getElementById('bgrid').innerHTML = h;
+  document.getElementById('cydGrid').innerHTML = ch;
 }
 
-function confirmSave(i) {
-  BN[i] = document.getElementById('en' + i).value.trim() || BN[i];
-  const f = parseFloat(document.getElementById('ef' + i).value);
-  if (!isNaN(f) && f > 0) lastFreqs[i] = f;
-  lastBands[i] = curPos;
-  editIdx = -1;
-  renderBands();
-  refreshSlotSelect();
-  drawCal();
-}
-
-function setupNudgeHold(btnId, pairIdx) {
-  const btn = document.getElementById(btnId);
-  let timer = null;
-  btn.addEventListener('pointerdown', () => {
-    suppressNudgeClick = false;
-    timer = setTimeout(() => { suppressNudgeClick = true; editNudge(pairIdx); timer = null; }, 700);
-  });
-  const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
-  btn.addEventListener('pointerup', clear);
-  btn.addEventListener('pointerleave', clear);
-  btn.addEventListener('pointercancel', clear);
-}
-
-function editNudge(pairIdx) {
-  const cur = pairIdx === 1 ? nValA : nValB;
-  const res = prompt(`Set BOTH +/- step size for Nudge ${pairIdx === 1 ? 'A' : 'B'} (1 - 5000):`, cur);
-  if (res !== null) {
-    const v = Math.abs(parseInt(res, 10));
-    if (!isNaN(v) && v >= 1 && v <= 5000) {
-      if (pairIdx === 1) nValA = v; else nValB = v;
-      updateHeader();
-    }
+function solveLinear(A,b){
+  const n=b.length, M=A.map((r,i)=>[...r,b[i]]);
+  for(let i=0;i<n;i++){
+    let mr=i; for(let k=i+1;k<n;k++) if(Math.abs(M[k][i])>Math.abs(M[mr][i])) mr=k;
+    [M[i],M[mr]]=[M[mr],M[i]]; if(Math.abs(M[i][i])<1e-12) return null;
+    for(let k=i+1;k<n;k++){ const f=M[k][i]/M[i][i]; for(let j=i;j<=n;j++) M[k][j]-=f*M[i][j]; }
   }
-}
-
-function nudge(signMultiplier) {
-  if (suppressNudgeClick) { suppressNudgeClick = false; return; }
-  const mag = (Math.abs(signMultiplier) === 1) ? nValA : nValB;
-  const dir = (isAntMode && invFreqDir) ? -Math.sign(signMultiplier) : Math.sign(signMultiplier);
-  animateTo(curPos + dir * mag);
-}
-
-function zeroHomePrompt() {
-  if (!confirm(`Set current position (${curPos} steps) as ZERO HOME?`)) return;
-  curPos = 0;
-  updateHeader();
-  drawCal();
-}
-
-function resetBandsPrompt() {
-  const ans = prompt('Type ALL to clear all 8 bands, or enter a slot number (1-8):');
-  if (ans === null) return;
-  const t = ans.trim().toUpperCase();
-  if (t === 'ALL') { lastBands = lastBands.map(() => null); renderBands(); drawCal(); }
-  else {
-    const n = parseInt(t, 10);
-    if (!isNaN(n) && n >= 1 && n <= 8) { lastBands[n - 1] = null; renderBands(); drawCal(); }
-  }
-}
-
-function saveTuning() {
-  invFreqDir = document.getElementById('invDir').checked;
-  alert('Tuning saved in simulator.');
-}
-
-function exportJson() {
-  document.getElementById('jbox').value = JSON.stringify({
-    spr: parseInt(document.getElementById('spr').value, 10),
-    bl: parseInt(document.getElementById('bl').value, 10),
-    le: document.getElementById('limEn').checked,
-    inv: invFreqDir,
-    lmin: parseInt(document.getElementById('limMin').value, 10),
-    lmax: parseInt(document.getElementById('limMax').value, 10),
-    names: BN, bands: lastBands, freqs: lastFreqs
-  }, null, 2);
-}
-
-function importJson() {
-  try {
-    const d = JSON.parse(document.getElementById('jbox').value);
-    if (d.names) BN = d.names;
-    if (d.bands) lastBands = d.bands;
-    if (d.freqs) lastFreqs = d.freqs;
-    renderBands(); refreshSlotSelect(); drawCal();
-    alert('Imported into simulator!');
-  } catch (e) { alert('Invalid JSON'); }
-}
-
-function solveLinear(A, b) {
-  const n = b.length, M = A.map((row, i) => [...row, b[i]]);
-  for (let i = 0; i < n; i++) {
-    let maxRow = i;
-    for (let k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[maxRow][i])) maxRow = k;
-    [M[i], M[maxRow]] = [M[maxRow], M[i]];
-    if (Math.abs(M[i][i]) < 1e-12) return null;
-    for (let k = i + 1; k < n; k++) {
-      const f = M[k][i] / M[i][i];
-      for (let j = i; j <= n; j++) M[k][j] -= f * M[i][j];
-    }
-  }
-  const x = new Array(n).fill(0);
-  for (let i = n - 1; i >= 0; i--) {
-    let s = M[i][n];
-    for (let j = i + 1; j < n; j++) s -= M[i][j] * x[j];
-    x[i] = s / M[i][i];
-  }
+  const x=new Array(n).fill(0);
+  for(let i=n-1;i>=0;i--){ let s=M[i][n]; for(let j=i+1;j<n;j++) s-=M[i][j]*x[j]; x[i]=s/M[i][i]; }
   return x;
 }
-
-function fitPoly(xs, ys, deg) {
-  const m = deg + 1;
-  const A = Array.from({length: m}, () => new Array(m).fill(0));
-  const b = new Array(m).fill(0);
-  for (let k = 0; k < xs.length; k++) {
-    for (let i = 0; i < m; i++) {
-      b[i] += ys[k] * Math.pow(xs[k], i);
-      for (let j = 0; j < m; j++) A[i][j] += Math.pow(xs[k], i + j);
-    }
+function fitPoly(xs,ys,deg){
+  const m=deg+1, A=Array.from({length:m},()=>new Array(m).fill(0)), b=new Array(m).fill(0);
+  for(let k=0;k<xs.length;k++){
+    for(let i=0;i<m;i++){ b[i]+=ys[k]*Math.pow(xs[k],i); for(let j=0;j<m;j++) A[i][j]+=Math.pow(xs[k],i+j); }
   }
-  return solveLinear(A, b);
+  return solveLinear(A,b);
 }
-
-function evalFit(f) {
-  if (!fitCoefs) return null;
-  const x = (fitType === 'invf2') ? 1 / (f * f) : f;
-  return fitCoefs.reduce((sum, c, i) => sum + c * Math.pow(x, i), 0);
+function evalFit(f){
+  if(!fitCoefs) return null;
+  const x = (fitType==='invf2') ? 1/(f*f) : f;
+  return fitCoefs.reduce((s,c,i)=>s+c*Math.pow(x,i),0);
 }
-
-function drawCal() {
-  const svg = document.getElementById('calSvg');
-  const r2El = document.getElementById('r2Badge');
-  const resEl = document.getElementById('resList');
+function drawCal(){
+  const svg=document.getElementById('calSvg'), r2El=document.getElementById('r2Badge'), resEl=document.getElementById('resList');
   fitType = document.getElementById('fitMode').value;
+  const pts=[];
+  lastBands.forEach((st,i)=>{ if(st!==null) pts.push({name:BN[i],f:lastFreqs[i],s:st}); });
+  if(pts.length<2){ fitCoefs=null; r2El.innerText='Need >=2 bands'; return; }
+  pts.sort((a,b)=>a.f-b.f);
+  const xs=pts.map(p=>fitType==='invf2'?1/(p.f*p.f):p.f), ys=pts.map(p=>p.s);
+  const deg=fitType==='invf2'?(pts.length>=3?2:1):Math.min(3,pts.length-1);
+  fitCoefs=fitPoly(xs,ys,deg);
+  const yMean=ys.reduce((a,b)=>a+b,0)/ys.length;
+  let ssRes=0,ssTot=0,rp=[];
+  pts.forEach(p=>{ const e=p.s-evalFit(p.f); ssRes+=e*e; ssTot+=(p.s-yMean)**2; rp.push(`${p.name}: ${e>=0?'+':''}${e.toFixed(0)} st`); });
+  const r2=ssTot>0?1-ssRes/ssTot:1;
+  r2El.innerText=`R\u00b2 = ${r2.toFixed(4)} (${r2>=0.995?'Smooth':'Check'})`;
+  r2El.style.color=r2>=0.995?'#4ade80':'#fbbf24';
+  resEl.innerText='Residuals: '+rp.join(' | ');
+  const padL=46,padR=16,padT=14,padB=24,W=360-padL-padR,H=190-padT-padB;
+  const fMin=Math.min(...pts.map(p=>p.f))*0.95, fMax=Math.max(...pts.map(p=>p.f))*1.05;
+  let sMin=Math.min(...ys,curPos), sMax=Math.max(...ys,curPos), sp=Math.max(200,(sMax-sMin)*0.1); sMin-=sp; sMax+=sp;
+  const mx=f=>padL+((f-fMin)/(fMax-fMin))*W, my=s=>padT+H-((s-sMin)/(sMax-sMin))*H;
+  let out=`<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT+H}" stroke="#242d3d"/><line x1="${padL}" y1="${padT+H}" x2="${padL+W}" y2="${padT+H}" stroke="#242d3d"/>`;
+  out+=`<text x="${padL-4}" y="${padT+8}" text-anchor="end" fill="#64748b" font-size="9">${Math.round(sMax)}</text><text x="${padL-4}" y="${padT+H}" text-anchor="end" fill="#64748b" font-size="9">${Math.round(sMin)}</text>`;
+  out+=`<text x="${padL}" y="${padT+H+14}" fill="#64748b" font-size="9">${fMin.toFixed(1)}</text><text x="${padL+W}" y="${padT+H+14}" text-anchor="end" fill="#64748b" font-size="9">${fMax.toFixed(1)} MHz</text>`;
+  let d=''; for(let i=0;i<=60;i++){ const f=fMin+(fMax-fMin)*(i/60), s=evalFit(f); d+=`${i===0?'M':'L'}${mx(f).toFixed(1)},${my(s).toFixed(1)} `; }
+  out+=`<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="2"/>`;
+  pts.forEach(p=>{ out+=`<circle cx="${mx(p.f).toFixed(1)}" cy="${my(p.s).toFixed(1)}" r="4" fill="#fbbf24"/><text x="${mx(p.f).toFixed(1)}" y="${(my(p.s)-6).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="9">${p.name}</text>`; });
+  out+=`<line x1="${padL}" y1="${my(curPos).toFixed(1)}" x2="${padL+W}" y2="${my(curPos).toFixed(1)}" stroke="#4ade80" stroke-dasharray="3,3" stroke-width="1"/>`;
+  svg.innerHTML=out; updatePred();
+}
+function updatePred(){
+  const f=parseFloat(document.getElementById('predFreq').value), el=document.getElementById('predOut');
+  if(!fitCoefs||isNaN(f)||f<=0){ lastPredStep=null; el.innerText='Predicted: -- steps'; return; }
+  lastPredStep=Math.round(evalFit(f)); el.innerText=`Predicted: ${lastPredStep} steps (@ ${f.toFixed(3)} MHz)`;
+}
+function goPred(){ if(lastPredStep!==null) animateTo(lastPredStep); }
 
-  const pts = [];
-  lastBands.forEach((st, i) => { if (st !== null && lastFreqs[i] > 0) pts.push({ name: BN[i], f: Number(lastFreqs[i]), s: Number(st) }); });
-  if (pts.length < 2) {
-    fitCoefs = null; r2El.innerText = 'Need >= 2 bands'; r2El.style.color = '#94a3b8'; resEl.innerText = '';
-    svg.innerHTML = '<text x="180" y="105" text-anchor="middle" fill="#64748b" font-size="13">Save at least 2 band presets to plot</text>';
-    updatePred(); return;
-  }
-
-  pts.sort((a, b) => a.f - b.f);
-  const xs = pts.map(p => fitType === 'invf2' ? 1 / (p.f * p.f) : p.f);
-  const ys = pts.map(p => p.s);
-  const deg = (fitType === 'invf2') ? (pts.length >= 3 ? 2 : 1) : Math.min(3, pts.length - 1);
-  fitCoefs = fitPoly(xs, ys, deg);
-
-  const yMean = ys.reduce((a, b) => a + b, 0) / ys.length;
-  let ssRes = 0, ssTot = 0; const resParts = [];
-  pts.forEach(p => {
-    const err = p.s - evalFit(p.f);
-    ssRes += err * err; ssTot += (p.s - yMean) * (p.s - yMean);
-    resParts.push(`${p.name}: ${(err >= 0 ? '+' : '')}${err.toFixed(0)} st`);
-  });
-  const r2 = ssTot > 0 ? 1 - ssRes / ssTot : 1;
-  r2El.innerText = `R\u00b2 = ${r2.toFixed(4)} (${r2 >= 0.995 ? 'Smooth' : 'Check pts'})`;
-  r2El.style.color = r2 >= 0.995 ? '#4ade80' : '#fbbf24';
-  resEl.innerText = 'Residuals: ' + resParts.join(' | ');
-
-  const padL = 46, padR = 16, padT = 16, padB = 26;
-  const W = 360 - padL - padR, H = 200 - padT - padB;
-  const fMin = Math.min(...pts.map(p => p.f)) * 0.95, fMax = Math.max(...pts.map(p => p.f)) * 1.05;
-  let sMin = Math.min(...ys, curPos), sMax = Math.max(...ys, curPos);
-  const sPad = Math.max(50, (sMax - sMin) * 0.1);
-  sMin -= sPad; sMax += sPad;
-
-  const mapX = f => padL + ((f - fMin) / (fMax - fMin)) * W;
-  const mapY = s => padT + H - ((s - sMin) / (sMax - sMin)) * H;
-
-  let out = `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT+H}" stroke="#242d3d"/>`;
-  out += `<line x1="${padL}" y1="${padT+H}" x2="${padL+W}" y2="${padT+H}" stroke="#242d3d"/>`;
-  out += `<text x="${padL-4}" y="${padT+8}" text-anchor="end" fill="#64748b" font-size="9">${Math.round(sMax)}</text>`;
-  out += `<text x="${padL-4}" y="${padT+H}" text-anchor="end" fill="#64748b" font-size="9">${Math.round(sMin)}</text>`;
-  out += `<text x="${padL}" y="${padT+H+14}" text-anchor="start" fill="#64748b" font-size="9">${fMin.toFixed(1)}</text>`;
-  out += `<text x="${padL+W}" y="${padT+H+14}" text-anchor="end" fill="#64748b" font-size="9">${fMax.toFixed(1)} MHz</text>`;
-
-  let d = '';
-  for (let i = 0; i <= 60; i++) {
-    const f = fMin + (fMax - fMin) * (i / 60), s = evalFit(f);
-    if (s !== null) d += `${i === 0 ? 'M' : 'L'}${mapX(f).toFixed(1)},${mapY(s).toFixed(1)} `;
-  }
-  out += `<path d="${d}" fill="none" stroke="#38bdf8" stroke-width="2"/>`;
-  pts.forEach(p => {
-    const cx = mapX(p.f).toFixed(1), cy = mapY(p.s).toFixed(1);
-    out += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="#fbbf24" stroke="#0f172a" stroke-width="1"/>`;
-    out += `<text x="${cx}" y="${Number(cy)-7}" text-anchor="middle" fill="#e2e8f0" font-size="9">${p.name}</text>`;
-  });
-  const py = mapY(curPos).toFixed(1);
-  out += `<line x1="${padL}" y1="${py}" x2="${padL+W}" y2="${py}" stroke="#4ade80" stroke-dasharray="3,3" stroke-width="1"/>`;
-  svg.innerHTML = out;
-  updatePred();
+function connectSimVna(){
+  vnaConnected = true;
+  document.getElementById('vnaBtn').innerText='VNA OK';
+  document.getElementById('vnaBtn').className='green';
+  document.getElementById('scanBtn').disabled=false;
+  document.getElementById('vnaStatus').innerText='Simulated NanoVNA V2.2 connected.';
+  document.getElementById('vnaStatus').style.color='#4ade80';
+}
+function simSwrAt(pos, dip){
+  const d = (pos - dip) / 65;
+  return 1.12 + 4.8 * (d*d) / (1 + d*d);
+}
+function runMainSimScan(){
+  const idx = +document.getElementById('scSlot').value;
+  const dip = lastBands[idx] !== null ? lastBands[idx] : (trueDips[idx] !== null ? trueDips[idx] : Math.round(evalFit(lastFreqs[idx])));
+  const start = dip - 400, end = dip + 400, pts = [];
+  for(let p=start;p<=end;p+=25) pts.push({pos:p, swr:simSwrAt(p,dip)});
+  const svg=document.getElementById('scanSvg'); svg.style.display='block';
+  const padL=36,padR=10,padT=16,padB=22,W=360-padL-padR,H=140-padT-padB;
+  const mx=s=>padL+((s-start)/(end-start))*W, my=v=>padT+H-((Math.min(6,v)-1)/5)*H;
+  let d=''; pts.forEach((p,i)=>d+=`${i===0?'M':'L'}${mx(p.pos).toFixed(1)},${my(p.swr).toFixed(1)} `);
+  svg.innerHTML=`<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT+H}" stroke="#242d3d"/><line x1="${padL}" y1="${padT+H}" x2="${padL+W}" y2="${padT+H}" stroke="#242d3d"/>
+    <text x="${padL+W/2}" y="12" text-anchor="middle" fill="#cbd5e1" font-size="10">Simulated SWR @ ${lastFreqs[idx].toFixed(3)} MHz (${BN[idx]})</text>
+    <path d="${d}" fill="none" stroke="#38bdf8" stroke-width="2"/>
+    <circle cx="${mx(dip).toFixed(1)}" cy="${my(1.12).toFixed(1)}" r="4.5" fill="#4ade80"/>
+    <text x="${padL}" y="${padT+H+14}" fill="#64748b" font-size="9">${start}</text><text x="${padL+W}" y="${padT+H+14}" text-anchor="end" fill="#64748b" font-size="9">${end} st</text>`;
+  animateTo(dip, ()=>{ lastBands[idx]=dip; syncUI(); });
+  document.getElementById('vnaStatus').innerText=`Found dip for ${BN[idx]}: ${dip} st (VSWR 1.12)`;
+  document.getElementById('vnaStatus').style.color='#4ade80';
 }
 
-function updatePred() {
-  const out = document.getElementById('predOut');
-  const f = parseFloat(document.getElementById('predFreq').value);
-  if (!fitCoefs || isNaN(f) || f <= 0) { lastPredStep = null; out.innerText = 'Predicted: -- steps'; return; }
-  lastPredStep = Math.round(evalFit(f));
-  out.innerText = `Predicted: ${lastPredStep} steps (at ${f.toFixed(3)} MHz)`;
+function renderBandTuning(){
+  const idx = +(document.getElementById('btBandSel').value || 0), e = edges[idx];
+  document.getElementById('btLoF').value = e.loF.toFixed(3);
+  document.getElementById('btLoS').value = e.loS !== null ? e.loS : '';
+  document.getElementById('btHiF').value = e.hiF.toFixed(3);
+  document.getElementById('btHiS').value = e.hiS !== null ? e.hiS : '';
+  updateBtCalc();
+}
+function captureEdge(w){
+  document.getElementById(w==='lo'?'btLoS':'btHiS').value = curPos;
+  updateBtCalc();
+}
+function saveEdge(w){
+  const idx = +(document.getElementById('btBandSel').value || 0);
+  const f = parseFloat(document.getElementById(w==='lo'?'btLoF':'btHiF').value);
+  const s = parseInt(document.getElementById(w==='lo'?'btLoS':'btHiS').value, 10);
+  if(isNaN(f)||isNaN(s)) return toast('Enter valid frequency & steps');
+  if(w==='lo'){ edges[idx].loF=f; edges[idx].loS=s; } else { edges[idx].hiF=f; edges[idx].hiS=s; }
+  toast(`Saved ${BN[idx]} ${w==='lo'?'Low':'High'} edge`);
+  updateBtCalc();
+}
+function vnaTuneEdge(w){
+  if(!vnaConnected) connectSimVna();
+  const idx = +(document.getElementById('btBandSel').value || 0);
+  const f = parseFloat(document.getElementById(w==='lo'?'btLoF':'btHiF').value);
+  const btn = document.getElementById(w==='lo'?'btVnaLoBtn':'btVnaHiBtn');
+  const msg = document.getElementById('btVnaMsg');
+  btn.innerText='Scanning...'; btn.className='amber'; btn.disabled=true;
+  msg.innerText=`Sweeping ${f.toFixed(3)} MHz...`; msg.style.color='#fbbf24';
+  const dip = (trueDips[idx] !== null ? trueDips[idx] : -44500) + (w==='lo' ? 0 : -650);
+  setTimeout(()=>{
+    document.getElementById(w==='lo'?'btLoS':'btHiS').value = dip;
+    saveEdge(w);
+    animateTo(dip);
+    msg.innerText=`Found ${f.toFixed(3)} MHz @ ${dip} st (VSWR 1.14)`; msg.style.color='#4ade80';
+    btn.innerText='VNA Tune'; btn.className='cyan'; btn.disabled=false;
+  }, 550);
+}
+function updateBtCalc(){
+  const loF=parseFloat(document.getElementById('btLoF').value), loS=parseFloat(document.getElementById('btLoS').value);
+  const hiF=parseFloat(document.getElementById('btHiF').value), hiS=parseFloat(document.getElementById('btHiS').value);
+  const tF=parseFloat(document.getElementById('btTargetF').value);
+  const rateEl=document.getElementById('btRateOut'), outEl=document.getElementById('btTargetOut'), svg=document.getElementById('btSvg');
+  if(isNaN(loF)||isNaN(loS)||isNaN(hiF)||isNaN(hiS)||hiF===loF){
+    btTargetStep=null; rateEl.innerText='Tuning rate: enter both Low & High edges'; outEl.innerText='Target: -- steps';
+    svg.innerHTML='<text x="180" y="32" text-anchor="middle" fill="#64748b" font-size="11">Set Low &amp; High edges to show band bar</text>'; return;
+  }
+  const slope=(hiS-loS)/(hiF-loF), stPerKHz=Math.abs(slope/1000), hzPerSt=stPerKHz>0?1000/stPerKHz:0;
+  rateEl.innerText=`Tuning rate: ${stPerKHz.toFixed(2)} st/kHz \u00b7 ${Math.round(hzPerSt)} Hz/step`;
+  const padL=18,padR=18,W=360-padL-padR,y=28;
+  let s=`<line x1="${padL}" y1="${y}" x2="${padL+W}" y2="${y}" stroke="#334155" stroke-width="4" stroke-linecap="round"/>`;
+  s+=`<circle cx="${padL}" cy="${y}" r="5" fill="#38bdf8"/><text x="${padL}" y="${y+18}" fill="#94a3b8" font-size="9">${loF.toFixed(3)}</text>`;
+  s+=`<circle cx="${padL+W}" cy="${y}" r="5" fill="#fbbf24"/><text x="${padL+W}" y="${y+18}" text-anchor="end" fill="#94a3b8" font-size="9">${hiF.toFixed(3)}</text>`;
+  const cx=(padL+Math.max(0,Math.min(1,(curPos-loS)/(hiS-loS||1)))*W).toFixed(1);
+  s+=`<circle cx="${cx}" cy="${y}" r="5" fill="#22c55e" stroke="#0f172a" stroke-width="1.5"/>`;
+  if(!isNaN(tF)){
+    btTargetStep=Math.round(loS+slope*(tF-loF));
+    outEl.innerText=`Target: ${btTargetStep} steps (@ ${tF.toFixed(3)} MHz)`;
+    const tx=(padL+Math.max(0,Math.min(1,(tF-loF)/(hiF-loF)))*W).toFixed(1);
+    s+=`<polygon points="${tx},${y-14} ${+tx-5},${y-6} ${+tx+5},${y-6}" fill="#fbbf24"/>`;
+  } else { btTargetStep=null; outEl.innerText='Target: -- steps'; }
+  svg.innerHTML=s;
+}
+function goToBtFreq(){ if(btTargetStep!==null) animateTo(btTargetStep); }
+function exportSim(){ document.getElementById('jbox').value=JSON.stringify({fw:'v1.2.0',names:BN,bands:lastBands,freqs:lastFreqs,tol:atPosTol},null,2); }
+function syncUI(){
+  document.getElementById('st-pos').innerText = `Pos: ${curPos} st`;
+  document.getElementById('cydPos').innerText = `Pos: ${curPos} st`;
+  document.getElementById('tolLbl').innerText = `AT POS \u00b1${atPosTol} st`;
+  renderBands(); drawCal();
+  if(document.getElementById('paneBand').style.display==='flex') updateBtCalc();
 }
 
-function goPred() { if (lastPredStep !== null) animateTo(lastPredStep); }
-
-setupNudgeHold('btnNudgeMA', 1);
-setupNudgeHold('btnNudgePA', 1);
-setupNudgeHold('btnNudgeMB', 2);
-setupNudgeHold('btnNudgePB', 2);
-
-updateHeader();
-renderBands();
-refreshSlotSelect();
-drawCal();
-updateScanRange();
+document.getElementById('scSlot').innerHTML = BN.map((n,i)=>`<option value="${i}">${n} (${lastFreqs[i].toFixed(3)} MHz)</option>`).join('');
+document.getElementById('btBandSel').innerHTML = BN.map((n,i)=>`<option value="${i}">${n}</option>`).join('');
+syncUI();
 </script>
 </body>
 </html>
